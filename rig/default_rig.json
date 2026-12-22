@@ -84,6 +84,12 @@
   {"stem": "role:lead", "band_hz": [250, 700], "db": -3.0, "when": {"roles": ["solo"]},
    "_why": "A solo instrument loses its low-mid boom while it is the centre of attention."}
  ],
+ "clarity": {
+  "air": {"mix": 0.5, "roles": ["clean_guitar", "acoustic_guitar", "dist_guitar", "drums", "strings"], "scale": {"strings": 0.6},
+          "only_if_top_below_db": -10.0},
+  "drum_attack_db": 2.0, "kick_duck_db": 3.0, "kick_duck_below_hz": 150, "mono_low_hz": 120,
+  "_why": "For a band take that sounds dull or soft-edged (scripts/mix/clarity_fx.py). An AI band copies the tone of the demo it covers, so a dull demo gives a band with almost no top end, and an EQ boost then lifts mostly noise. 'air' makes real harmonics above 9 kHz from the 2.5-6 kHz range, and only when the band's 8-12 kHz is more than 10 dB under its 1-2 kHz (a band rendered from a bright demo is left alone). The drum attack makes each hit's start louder than its ring; it works after the drum peak shave (before it, the shave takes it straight back), so the master limiter catches the new peaks: on a test chorus 2 dB took the drums over the band on each hit from +3.6 to +5.1 dB and the limiter from 1.8 to 3.1 dB (p95), 4 dB to +6.4 and 4.3 dB. The bass's low end steps aside on each kick, and everything under 120 Hz is mono. On a dull rock take these, with air and at stronger settings (attack 4.5 dB, mono below 140 Hz), moved the master rolloff from 12.3 to 15.2 kHz, chords unchanged. Set a value to 0 to turn that tool off."
+ },
  "arc": {"reference": "demo", "max_db": 6.0, "max_db_loudest": 8.0, "lu_per_energy": 12.0,
   "_why": "One fader for the whole band per section, toward the loudness arc the arrangement was written with (the demo, or the section energies). AI performances flatten the arc. Measured against the median section, never one section: one unusually loud section would throw every other section off."},
  "tone": {"ride": true, "strength": 0.5, "max_db": 3.0, "tilt_db": {"low": 0.0, "lowmid": -1.0, "presence": 1.0},
@@ -104,7 +110,7 @@
  "vocal": {
   "vox_db": 0.0,
   "hpf_hz": 90, "box_hz": 300, "box_db": -2.0,
-  "lowmid_hz": 450, "lowmid_db": 0.0,
+  "lowmid_hz": 450, "lowmid_db": 0.0, "cut2_hz": 650, "cut2_db": 0.0,
   "presence_db": 2.0,
   "shelf5k_db": 0.0, "air_shelf_db": 1.5,
   "air": 0.0,
@@ -119,7 +125,7 @@
            "_why": "Reverb and echo together about 15-18 dB under the dry voice. At about 8 dB under (a common first setting) they push the voice back into the band; a long pre-delay keeps the words dry and puts the space after them."},
   "front": {"rider_db": 2.5, "rider_max_up_db": 5, "rider_max_down_db": 1.5,
             "ms_carve_db": 3.5, "carve_roles": ["clean_guitar", "acoustic_guitar", "dist_guitar", "keys", "pad", "strings", "lead"],
-            "density": 0.25, "fx_duck_db": 5, "deess_last_db": -8,
+            "density": 0.25, "fx_duck_db": 5, "deess_last_db": -8, "deess_last_max_db": 8,
             "_why": "Voice in front of the band without just turning it up (scripts/mix/front.py): a rider keeps the voice about 2.5 dB over the band inside 1-4 kHz, phrase by phrase; the melodic parts open their CENTRE channel there (their width stays); parallel compression with soft saturation makes the voice denser and closer; reverb and echo step back while the voice sings; a last de-esser catches the 's' sounds all of this raises. On a rock mix that sounded 'blended in' these took the voice from +1.7 to +4.7 LU over the band and from 45% to 74% of the singing time louder than the band in 1-4 kHz. Set a value to 0 (or null) to turn that tool off."},
   "harmony_db": -6.0, "harmony_pan": 0.3,
   "band_duck": {"db": 3.5, "band_hz": [1500, 4000],

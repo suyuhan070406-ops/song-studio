@@ -23,9 +23,47 @@ The written arrangement stays in charge; the model supplies the sound.
 | guidance | 7 | |
 | seeds | 2 or more per chunk | takes differ a lot; pick by measurement |
 
-ACE-Step's default DiT model is the turbo one, which clamps the steps to 8 and ignores guidance. The settings
-above still work with it. Steps and guidance only take effect with `--model acestep-v15-base` (slower; not
-tested here). For compound meters (6/8, 12/8) the client sends the tempo in quarter notes.
+For compound meters (6/8, 12/8) the client sends the tempo in quarter notes.
+
+## Turbo or base: chosen when the server starts
+
+- The DiT model is fixed when the server starts: `python scripts/band/ace_server.py --model base`. The default
+  is turbo, which clamps the steps to 8 and ignores guidance; base runs all 32 steps with guidance and takes
+  about twice as long (about 3.5 minutes for a 62 s chunk on an M-series Mac with 18 GB).
+- **A request cannot switch the model.** A request naming a model the server has not loaded is rendered with
+  the loaded one; the server only notes it in its log. `ace_client.cover(model=...)` and
+  `render_band.py --model` therefore only check which model the server runs, and stop if it is the wrong one.
+- What base changed, measured on one chorus (2 seeds each):
+  - **From the usual demo: nothing.** Base and turbo with the same seed gave the same audio (waveform
+    correlation 0.99). The seed changes far more than the model.
+  - **From a bright demo (next section): base kept the written chords better.** 70–80% of bars heard as
+    written with base, 65–70% with turbo, and base followed the demo's chords more closely (fit 0.83–0.84
+    against 0.72–0.76).
+  - So use base with a bright demo, and don't expect base alone to make a band clearer.
+
+## The band copies the demo's tone
+
+- A cover keeps the demo's notes, and also its tone. One AI band take measured within 1.5 dB of its soundfont
+  demo in every octave: the demo was dull (heavy reverb, low-passed guitars), so the band was dull. 99.5% of
+  its energy sat below 6.6 kHz, and 8–12 kHz was 16 dB under 1–2 kHz. A mix EQ then pushes up mostly noise.
+- **Fix it at the source:** `render_demo.py --bright` (`run.py --bright-demo`) renders a drier demo with the
+  low-passes opened, a high shelf per role and generated air on the instrumental. On the same chorus the band
+  came back with 8–12 kHz only 4 dB under 1–2 kHz, a rolloff of 13.6 kHz instead of 7.3 kHz, and more punch
+  (crest 11.3 against 10.1 dB). Rendered with base, the better of two seeds kept the same chord score as the
+  old take (80%; the other seed 70%).
+- **Costs, so it is not the default:**
+  - it is a new performance, not the old take made brighter. Someone who liked the old band will hear a
+    different one;
+  - the new top end follows the soundfont's own cymbals and pick noise closely (envelope correlation
+    0.94), and no one has yet judged by ear whether that sounds like a real band;
+  - 2–5 kHz rose about 2 dB in that test, which can turn harsh. The skill's bright demo puts its guitar
+    shelves at 6 kHz to spare that range.
+- On the skill's own example song (`templates/song.example.json`), bright demo + base: every bar still heard on
+  its written chord (as before), the band take's rolloff 7.5 -> 15.2 kHz, the band master's 8–12 kHz -8.4 ->
+  -4.3 dB and its 2–5 kHz +1.3 -> 0.0 dB (against 1–2 kHz), verse-to-chorus 6.4 -> 8.5 LU.
+- **How to try it:** render one chunk both ways (`render_band.py --sections "Chorus"`), loudness-match them,
+  and let the person listen before rendering the whole song. Takes of a bright demo are named `..._n25b.wav`
+  and never compete with takes of the classic demo.
 
 ## Render in chunks, pick the best take per chunk
 
@@ -68,6 +106,11 @@ band.
 
 - Health: `GET <ace_url>/health`. Models download on the first start (several GB).
 - One server serves all scripts. Don't start a second one, and never kill one another job is using.
+- The 5 Hz language model is not loaded (`ACESTEP_INIT_LLM=false`; `ace_server.py --lm` loads it). This
+  pipeline never uses it: thinking, caption rewriting and both CoT passes are off in every request. Loading it anyway
+  once made a 32-step base render die silently from lack of memory on an 18 GB Mac; without it, it ran.
+- `ace_server.py --check` names the model the server runs. A server that `ace_server.py` started is
+  restarted when you ask for another model; a server started elsewhere is never touched.
 - The server and Seed-VC compete for GPU memory. On a 24 GB Mac the server once died silently during a
   render while a voice conversion ran, and conversions run several times slower while the server is loaded.
   Run them one after the other: `python scripts/band/ace_server.py --stop` before a long conversion.

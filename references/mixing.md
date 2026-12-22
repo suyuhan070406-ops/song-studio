@@ -20,6 +20,29 @@ Check `mud.py` per section. The causes found most often:
 A mix the person already likes can be the **tone reference** (`rig.master.tone_ref`). The master is matched to
 its spectrum. Don't fight it: a sub-bass layer added on top was simply undone by the tone match.
 
+### Dull, no top end: fix the source first
+
+A band can sound unclear without any build-up: it simply has nothing up top. One AI band take had 99.5% of its
+energy below 6.6 kHz, and 8–12 kHz 16 dB under 1–2 kHz. The master EQ then lifted mostly noise.
+
+- **Where it came from:** the AI band copies the tone of the demo it covers, and the demo was dull
+  (`references/ace-step.md`). The fix with the biggest effect is at the source: `render_demo.py --bright`,
+  rendered with the base model. Try it on one chunk and let the person listen first: it is a new performance.
+- **At mix level** (no re-render), rig `clarity` (`references/rig.md`):
+  - `air`: real harmonics above 9 kHz, made from the 2.5–6 kHz range, only on a band that lacks them;
+  - `drum_attack_db`: the start of each hit up, after the drum peak shave;
+  - `kick_duck_db`: the bass steps aside on each kick;
+  - `mono_low_hz`: a tight, centred low end.
+  On that take, at air 0.5, drum attack 4.5 dB, kick duck 3 dB and mono below 140 Hz (the defaults are
+  gentler: attack 2 dB, mono below 120 Hz), together with a second cut in the voice's 500–1000 Hz box, these
+  moved the master's rolloff
+  from 12.3 to 15.2 kHz and its 12–16 kHz from -14.3 to -11.7 dB, and its 500–1000 Hz hump from +5.9 to
+  +3.6 dB over 1–2 kHz. Chords heard did not change.
+- **The limiter pays for drum attack.** Each dB of attack makes the master limiter work harder (on a test
+  chorus: 2 dB of attack, limiter p95 1.8 -> 3.1 dB). Check `limiter p95` per section after raising it.
+- **What it cannot do:** make a dull performance sound like a bright one. Generated air is a layer on top;
+  the person may hear it as hiss on some parts. Turn `air.mix` down if so.
+
 ### The master flattens the soft-loud
 
 - A bus glue compressor at -20 dB / 1.8:1 compressed almost the whole song. The verse-to-chorus jump was 8 LU
@@ -88,6 +111,12 @@ The costs:
 - **Gain staging:** a loudness leveller after the EQ partly undid the cut: a 7 dB cut gave a 2–4 dB
   measured drop. Choose settings by the measured result, not by the knob value. Three variants rendered side
   by side are cheap.
+- **A box that stays at 500–1000 Hz:** after the 450 Hz cut, a converted lead still had 500–1000 Hz 8 dB over
+  its own 1–2 kHz. A second, narrower cut (`cut2_db` -6 at 650 Hz) took it under 5 dB. It costs about 1 LU of
+  vocal loudness; give that back with `vox_db`. Measure the lead stem first: an AI lead that was not converted
+  had no box there at all (+0.3 dB), and needs no second cut.
+- **The 's' cap:** the last de-esser turns the 's' band down by at most `deess_last_max_db` (8). When lowering
+  its threshold changes nothing, that cap is being hit: raise it to 12–14.
 
 ### "The voice sounds blended into the band": putting it in front
 

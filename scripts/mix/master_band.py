@@ -10,8 +10,9 @@ Writes <work>/mix/<name>/"<Title> (<name>).wav" (24-bit/48 kHz) + .mp3 (320k), "
 
 Signal flow, per stem: gain -> score layer (added) -> pedals (footswitched by section role/energy) ->
 drum bus compression -> clarity EQ -> width -> drum-keyed duck of the guitar wall -> section carve ->
-drum peak shave. Then for the whole band: arc ride (toward the written loudness arc) -> tone ride or
-tone match -> automation and section rides -> master (EQ, glue, loudness, limiter, true peak).
+drum peak shave -> clarity (air, drum attack, kick duck, mono lows; rig "clarity"). Then for the whole band:
+arc ride (toward the written loudness arc) -> tone ride or tone match -> automation and section rides ->
+master (EQ, glue, loudness, limiter, true peak).
 
 Why this order:
   - Pedals are loudness-matched, so they change character, not level; level is gains, rides, automation.
@@ -31,6 +32,7 @@ import numpy as np
 import common as C
 import mixlib as M
 import rig_fx
+import clarity_fx as CL
 
 SR = M.SR
 
@@ -168,6 +170,12 @@ def main():
         else:
             X[k] = base
 
+    # ---- clarity (rig "clarity", clarity_fx.py): air where the band has no top end, drum attack, kick-keyed bass,
+    # mono lows. The attack comes AFTER the drum peak shave: before it, the shave took the attack straight back
+    # (drums over the band on each hit: +3.4 dB, against +3.6 without it). After it the master limiter catches
+    # the new peaks, so keep the boost small (check "limiter p95" per section in the report).
+    clar_rep = CL.apply(X, roles, SR, R.get("clarity") or {})
+
     # ---- arc ride: the whole band, per section, toward the written arc (relative to the median section)
     raw = sum(X.values())
     A = R.get("arc", {}); ref = a.arc or A.get("reference", "demo")
@@ -281,7 +289,7 @@ def main():
            "contrasts": M.contrasts(secs, sec_l), "contrasts_pre_master": M.contrasts(secs, pre_sec),
            "section_energy": {s["name"]: s["energy"] for s in secs},
            "arc_ride": {"reference": ref_used, "by_section": arc_rep}, "tone": tone_rep, "carve": carve_rep,
-           "drum_duck": duck_stats, "section_rides": ride_rep,
+           "drum_duck": duck_stats, "clarity": clar_rep, "section_rides": ride_rep,
            "automation": {k: v for k, v in (R.get("automation") or {}).items() if v}}
     C.write_json(out / "loudness_report.json", rep)
 

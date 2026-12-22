@@ -13,7 +13,7 @@ Writes <work>/mix/<name>/"<Title>.wav" (name "vocal") or "<Title> (<name>).wav",
        loudness_report.json (section LUFS, vocal minus band per section and per octave, limiter, climax rule),
        vocal_settings.json (every vocal knob used)
 
-Vocal chain (knobs: rig "vocal", references/rig.md): high-pass -> box cut -> low-mid cut -> 3 kHz presence ->
+Vocal chain (knobs: rig "vocal", references/rig.md): high-pass -> box cut -> low-mid cut -> second cut -> 3 kHz presence ->
 5 kHz shelf -> 10 kHz shelf -> exciter (air) -> de-esser -> two compressors (fast 3:1, then a slow 2:1 leveller).
 The de-esser comes AFTER the brightening on purpose: presence, shelf and exciter all raise the sibilants.
 Then:
@@ -65,6 +65,7 @@ def vchain(v, V):
     v = Pedalboard([HighpassFilter(float(V.get("hpf_hz", 90))),
                     PeakFilter(float(V.get("box_hz", 300)), float(V.get("box_db", -2.0)), 1.0),
                     PeakFilter(float(V.get("lowmid_hz", 450)), float(V.get("lowmid_db", 0.0)), 0.8),
+                    PeakFilter(float(V.get("cut2_hz", 650)), float(V.get("cut2_db", 0.0)), 1.0),
                     PeakFilter(3000, float(V.get("presence_db", 2.0)), 0.9),
                     HighShelfFilter(5000, float(V.get("shelf5k_db", 0.0)), 0.7),
                     HighShelfFilter(10000, float(V.get("air_shelf_db", 1.5)), 0.7)])(v.T.copy(), SR).T
@@ -170,8 +171,9 @@ def main():
         v = (v * (10 ** (rg / 20))[:, None]).astype(np.float32)
         if hv is not None: hv = (hv * (10 ** (rg / 20))[:, None]).astype(np.float32)
     if FR.get("deess_last_db"):
-        v = F.deess(v, SR, thresh_db=float(FR["deess_last_db"]))
-        if hv is not None: hv = F.deess(hv, SR, thresh_db=float(FR["deess_last_db"]))
+        dmax = float(FR.get("deess_last_max_db", 8))   # most the 's' band is turned down; raise it if the cap is hit
+        v = F.deess(v, SR, thresh_db=float(FR["deess_last_db"]), max_db=dmax)
+        if hv is not None: hv = F.deess(hv, SR, thresh_db=float(FR["deess_last_db"]), max_db=dmax)
     vsend = v + hv if hv is not None else v
 
     # ---- sends: plate + tempo-synced echo (the harmony goes into them too)

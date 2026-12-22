@@ -1,13 +1,22 @@
 """Render the written score to audio: one WAV stem per part (GM soundfont + an effect chain per role), an
 atmosphere stem, a demo mix and an instrumental demo. All stems start at 0:00 and have the same length.
 
-    python scripts/score/render_demo.py <work>
+    python scripts/score/render_demo.py <work> [--bright]
 
 Reads  <work>/score/tracks.json, form.json; the soundfont from config ("soundfont")
 Writes <work>/demo/stems/NN <Track>.wav, demo/demo_mix.wav, demo/demo_instrumental.wav, demo/levels.json
+       (levels.json records the tone: "classic" or "bright")
 
 The instrumental demo is what ACE-Step "covers" to make the band take, so its balance matters: each stem is
 set to a target loudness (active RMS, measured where it plays) per role, below.
+
+--bright: the band take copies the demo's TONE as well as its notes. Measured on one chorus: from the classic
+demo the band had 8-12 kHz 16 dB under 1-2 kHz (dull, nothing for an EQ to lift); from a bright demo
+(this option: less reverb, low-passes opened, a high shelf per role, generated air on the instrumental) the
+same chorus came back with 8-12 kHz only 4 dB under, at the same chord accuracy when the full (base) model
+rendered it (start the server with ace_server.py --model base). Not the default: no one has yet judged by ear
+whether that top end sounds real (it follows the soundfont's own cymbals and pick noise), and 2-5 kHz rose
+about 2 dB, which can turn harsh. Try it on one chunk first (render_band.py --sections) and listen.
 """
 from __future__ import annotations
 import sys
@@ -24,8 +33,22 @@ TARGET = {"lead_vocal": -23.0, "harmony_vocal": -29.0, "clean_guitar": -28.0, "a
           "lead": -25.0}
 
 
-def fx_chain(role: str, beat_s: float):
-    from pedalboard import (Reverb, Chorus, Distortion, Compressor, LowpassFilter, HighpassFilter, Delay)
+def fx_chain(role: str, beat_s: float, bright: bool = False):
+    from pedalboard import (Reverb, Chorus, Distortion, Compressor, LowpassFilter, HighpassFilter, Delay, HighShelfFilter)
+    if bright:   # drier, open, a shelf per role (guitar shelves from 6 kHz, not 4-5, to spare the 2-5 kHz range)
+        return {
+            "lead_vocal": [HighpassFilter(120), Compressor(-18, 3), Reverb(.35, .5, .18, .9)],
+            "harmony_vocal": [HighpassFilter(150), Reverb(.5, .5, .25, .85)],
+            "clean_guitar": [Chorus(.7, .45, 7, 0, .55), Delay(beat_s * .75, .25, .12), Reverb(.4, .5, .12, .9), HighShelfFilter(6000, 4.0)],
+            "acoustic_guitar": [HighpassFilter(80), Compressor(-18, 2.5), Reverb(.3, .5, .08, .95), HighShelfFilter(6000, 3.0)],
+            "dist_guitar": [Distortion(30), HighpassFilter(90), LowpassFilter(10000), Compressor(-18, 4), Reverb(.35, .5, .07, .95), HighShelfFilter(6000, 3.0)],
+            "bass": [Distortion(9), LowpassFilter(6000), HighpassFilter(35), Compressor(-20, 4)],
+            "drums": [Compressor(-16, 3, 2, 120), Reverb(.25, .5, .06, .95), HighShelfFilter(6000, 5.0)],
+            "keys": [Reverb(.4, .5, .09, .95), HighShelfFilter(5000, 2.0)],
+            "pad": [Chorus(.5, .3, 6, 0, .4), Reverb(.7, .4, .22, .85), HighShelfFilter(6000, 2.0)],
+            "strings": [Reverb(.7, .35, .2, .85), HighShelfFilter(5000, 3.0)],
+            "lead": [Reverb(.4, .5, .11, .9), HighShelfFilter(5000, 2.0)],
+        }[role]
     return {
         "lead_vocal": [HighpassFilter(120), Compressor(-18, 3), Reverb(.35, .5, .18, .9)],
         "harmony_vocal": [HighpassFilter(150), Reverb(.5, .5, .25, .85)],
@@ -101,7 +124,7 @@ def atmosphere(form, tr, n):
     return y
 
 
-def main(work: Path):
+def main(work: Path, bright: bool = False):
     from pedalboard import Pedalboard, Compressor
     sf2 = C.SOUNDFONT
     if not Path(sf2).exists():
@@ -116,7 +139,7 @@ def main(work: Path):
             y = atmosphere(form, tr, n)
         else:
             raw = render_track(tr, n, beat_s, sf2)
-            wet = Pedalboard(fx_chain(tr["role"], beat_s))(raw.T.copy(), SR).T
+            wet = Pedalboard(fx_chain(tr["role"], beat_s, bright))(raw.T.copy(), SR).T
             y0 = pan(wet, tr["pan"])
             g = 10 ** ((TARGET[tr["role"]] - active_db(y0)) / 20)
             y = (y0 * g).astype(np.float32)
@@ -129,11 +152,22 @@ def main(work: Path):
         x = bus(x.T.copy(), SR).T
         return (x / (np.abs(x).max() + 1e-9) * 10 ** (-1 / 20)).astype(np.float32)
     C.write_audio(work / "demo" / "demo_mix.wav", finish(sum(y for _, y in stems.values())), SR)
-    C.write_audio(work / "demo" / "demo_instrumental.wav",
-                  finish(sum(y for r, y in stems.values() if r not in C.VOCAL_ROLES)), SR)
-    C.write_json(work / "demo" / "levels.json", {"sr": SR, "seconds": n / SR, "gain_db": levels})
-    print(f"demo: {n / SR:.1f} s -> {work / 'demo'}")
+    sys.path.insert(0, str(C.SCRIPTS / "mix")); import clarity_fx as CF
+    inst = sum(y for r, y in stems.values() if r not in C.VOCAL_ROLES)
+    if bright:          # real harmonics above 9 kHz for the band to copy (the soundfont has little up there)
+        inst = CF.air(inst, SR, 0.6)
+    inst = finish(inst)
+    C.write_audio(work / "demo" / "demo_instrumental.wav", inst, SR)
+    tone = "bright" if bright else "classic"
+    top = round(CF.top_end_db(inst, SR), 1)
+    C.write_json(work / "demo" / "levels.json", {"sr": SR, "seconds": n / SR, "tone": tone, "top_end_db": top, "gain_db": levels})
+    print(f"demo ({tone}): {n / SR:.1f} s, instrumental top end {top:+.1f} dB (8-12 kHz vs 1-2 kHz) -> {work / 'demo'}")
 
 
 if __name__ == "__main__":
-    main(C.work_dir(sys.argv[1] if len(sys.argv) > 1 else None))
+    import argparse
+    ap = argparse.ArgumentParser(description="render the score to soundfont stems and a demo mix")
+    ap.add_argument("work", nargs="?")
+    ap.add_argument("--bright", action="store_true", help="drier, brighter demo (the AI band copies its tone)")
+    a = ap.parse_args()
+    main(C.work_dir(a.work), a.bright)

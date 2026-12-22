@@ -64,17 +64,21 @@ python scripts/score/arrange.py $W      # -> score/, reports/prosody.md
 
 ```bash
 python scripts/score/render_demo.py $W  # -> demo/demo_mix.wav, demo/demo_instrumental.wav, demo/stems/
+python scripts/score/render_demo.py $W --bright   # optional: a drier, brighter demo for the AI band to copy
 ```
 
 - The demo sounds like MIDI. Its job is to check the form, the chords, the melody and the soft-loud shape.
   Ask the person to listen to `demo_mix.wav` for those things only.
 - Optional: `python scripts/band/stems_from_demo.py $W`, then the band mix (stage 5). This hears the
   arrangement through the real mix chain without any AI render.
+- The AI band copies the demo's tone as well as its notes. The classic demo gives a warm, dull band; `--bright`
+  gives a band with a real top end (`references/ace-step.md`). It is not the default: try one chunk first.
 
 ## 4. The band (AI render of the written arrangement)
 
 ```bash
 python scripts/band/ace_server.py                       # starts (or reuses) the ACE-Step API in the background; --check, --stop
+                                                        # --model base: the full model (use it with a --bright demo)
 python scripts/band/render_band.py $W --seeds 2         # covers of the demo, per chunk, best take per chunk
 python scripts/band/separate.py $W                      # Demucs + score-informed split -> stems/
 python scripts/check/chords.py $W                      # are the written chords heard? (band take; --audio FILE for another)

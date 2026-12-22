@@ -4,13 +4,14 @@
     A.health()                                  # True when the server answers /health
     A.cover(src_wav, out_wav, caption, lyrics, duration, bpm, key, time_signature, seed,
             noise=0.25, strength=1.0, steps=32, guidance=7.0, **extra)   -> Path of the saved WAV
+    A.server_model()                            # the DiT the running server uses, e.g. "acestep-v15-base"
 
     python scripts/band/ace_client.py --health
     python scripts/band/ace_client.py cover SRC.wav OUT.wav --caption "..." --lyrics-file L.txt --bpm 96 --key "D major"
            [--time-signature 4] [--seed 1] [--noise 0.25] [--strength 1.0] [--duration s] [--steps 32] [--guidance 7]
 
-Writes OUT.wav and OUT.json (the full request, minus long lyrics, and the server's result metadata), so every
-take can be traced back to exactly what produced it.
+Writes OUT.wav and OUT.json (the full request, minus long lyrics, the server's model and its result metadata),
+so every take can be traced back to exactly what produced it.
 
 Why these fields and values:
 - The server refuses local file paths for the source audio, so the source is uploaded (multipart form).
@@ -23,12 +24,14 @@ Why these fields and values:
 - Seeds are fixed (use_random_seed false) so a take can be reproduced; the language model "thinking",
   caption rewriting and CoT are off so the caption is used as written.
 - ACE-Step understands time signatures 2, 3, 4 and 6 (beats per bar) and durations of 10-600 s.
-- The server's default DiT is the turbo model: it clamps steps to 8 and ignores guidance (no CFG). Pass
-  model="acestep-v15-base" (if that checkpoint is installed) to use the full steps and guidance; it is slower.
+- The DiT model is chosen when the SERVER starts, not per request: python scripts/band/ace_server.py --model base.
+  The default is turbo, which clamps steps to 8 and ignores guidance (no CFG); base runs all 32 steps with
+  guidance and takes about twice as long. A request naming a model the server has not loaded is quietly
+  rendered with the loaded one (the server only logs it), so cover(model=...) checks first and refuses.
 - The server loads its models on the first request, so the first take after a start takes about 30 s longer.
 """
 from __future__ import annotations
-import argparse, json, subprocess, sys, time, urllib.request
+import argparse, json, os, subprocess, sys, time, urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -44,6 +47,42 @@ def health_info(timeout: float = 3.0) -> dict | None:
         with urllib.request.urlopen(f"{API}/health", timeout=timeout) as r:
             d = json.load(r)
         return d.get("data", d) if isinstance(d, dict) else None
+    except Exception:
+        return None
+
+
+MODELS = {"turbo": "acestep-v15-turbo", "base": "acestep-v15-base"}
+PID_FILE = Path.home() / ".cache" / "song-studio" / "ace_server.pid"   # written by ace_server.py: "<pid> <model>"
+
+
+def model_name(m: str | None) -> str | None:
+    """'base' -> 'acestep-v15-base', 'turbo' -> 'acestep-v15-turbo', a full name stays as it is"""
+    return MODELS.get(m, m) if m else None
+
+
+def server_model() -> str | None:
+    """the DiT the running server uses: from /health when it says, else from the pid file of a server
+    ace_server.py started, else None (unknown)"""
+    d = health_info()
+    if not d: return None
+    m = d.get("loaded_model") or d.get("model")
+    if m: return str(m)
+    try:                                   # only a live server that ace_server.py started
+        parts = PID_FILE.read_text().split()
+        os.kill(int(parts[0]), 0)
+        if len(parts) > 1: return MODELS["turbo"] if parts[1] == "default" else parts[1]
+    except Exception:
+        pass
+    return None
+
+
+def busy() -> int | None:
+    """jobs running or queued on the server (GET /v1/stats), or None when it does not say"""
+    try:
+        with urllib.request.urlopen(f"{API}/v1/stats", timeout=3) as r:
+            d = json.load(r)
+        d = d.get("data", d); j = d.get("jobs") or {}
+        return int(j.get("running", 0)) + int(j.get("queued", 0)) + int(d.get("queue_size", 0) or 0)
     except Exception:
         return None
 
@@ -121,7 +160,7 @@ def generate(out_wav, fields: dict, src_wav=None, quiet: bool = False) -> Path:
     urllib.request.urlretrieve(API + results[0]["file"], tmp)
     tmp.replace(out)                                   # only a finished download gets the final name
     meta = {"request": {k: (v if k != "lyrics" else str(v)[:2000]) for k, v in fields.items()},
-            "src": str(src_wav) if src_wav else None, "seconds": round(time.time() - t0),
+            "server_model": server_model(), "src": str(src_wav) if src_wav else None, "seconds": round(time.time() - t0),
             "results": [{k: v for k, v in r.items() if k != "wave"} for r in results]}
     C.write_json(out.with_suffix(".json"), meta)
     if not quiet: print(f"  saved {out.name} in {meta['seconds']}s", flush=True)
@@ -133,13 +172,20 @@ def cover(src_wav, out_wav, caption: str, lyrics: str, duration: float, bpm: flo
           **extra) -> Path:
     """re-perform src_wav with ACE-Step ("cover"). bpm/time_signature may be given as the song's own values
     (e.g. 96 and "4/4"); they are converted for ACE-Step. extra: any other release_task form field
-    (e.g. model="acestep-v15-base", instruction="...", vocal_language="en", quiet=True)."""
+    (e.g. instruction="...", vocal_language="en", quiet=True). model="base" (or a full name) only checks that
+    the server runs that model and raises if it does not: the model is chosen when the server starts."""
     quiet = bool(extra.pop("quiet", False))
+    want = model_name(extra.pop("model", None))
+    if want:
+        have = server_model()
+        if have and have != want:
+            raise RuntimeError(f"the ACE-Step server runs {have}, not {want}: restart it with "
+                               f"python scripts/band/ace_server.py --model {want}")
     ts = ace_time_signature(time_signature)
     fields = {"task_type": "cover", "bpm": ace_bpm(bpm, time_signature if "/" in str(time_signature) else "4/4"),
               "key_scale": key or "", "vocal_language": "en", "audio_format": "wav", "batch_size": 1,
               "use_random_seed": "false", "seed": int(seed), "thinking": "false",
-              "use_format": "false", "use_cot_caption": "false",
+              "use_format": "false", "use_cot_caption": "false", "use_cot_language": "false",
               "prompt": caption, "lyrics": lyrics,
               "audio_cover_strength": strength, "audio_duration": round(float(duration), 2),
               "inference_steps": steps, "guidance_scale": guidance, "cover_noise_strength": noise}
@@ -163,7 +209,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--noise", type=float, default=0.25); ap.add_argument("--strength", type=float, default=1.0)
     ap.add_argument("--steps", type=int, default=32); ap.add_argument("--guidance", type=float, default=7.0)
-    ap.add_argument("--model")
+    ap.add_argument("--model", help="refuse unless the server runs this DiT (turbo, base or a full name)")
     a = ap.parse_args()
     if a.health or not a.task:
         d = health_info()

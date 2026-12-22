@@ -68,12 +68,13 @@ Knob positions on real pedals are given as clock positions: noon is half way.
 
 **Instrumental (`master_band.py`)**, per stem: `gains_db` -> score layer (added) -> `pedals` -> drum bus
 compressor (`drums`) -> clarity `eq` -> `width_db` -> drum-keyed duck (`duck_on_drum_hits`) -> `carve` ->
-drum peak shave. Then for the whole band: `arc` ride -> `tone` ride or `master.tone_ref` match ->
-`automation` and `section_rides` -> `master`.
+drum peak shave -> `clarity` (air, drum attack, kick duck, mono lows). Then for the whole band: `arc` ride ->
+`tone` ride or `master.tone_ref` match -> `automation` and `section_rides` -> `master`.
 
-**Vocal (`mix_vocal.py`)**: lead (and harmony) -> high-pass -> box cut -> low-mid cut -> presence -> 5 kHz
-shelf -> 10 kHz shelf -> exciter -> de-esser -> two compressors -> level per section + phrase leveller ->
-sends (plate, echo); the band dips for the words; climax rule; the same `master`.
+**Vocal (`mix_vocal.py`)**: lead (and harmony) -> high-pass -> box cut -> low-mid cut -> second cut ->
+presence -> 5 kHz shelf -> 10 kHz shelf -> exciter -> de-esser -> two compressors -> `front.density` (lead
+only) -> level per section + phrase leveller -> `front` rider -> last de-esser -> sends (plate, echo); the band
+dips for the words (and opens its centre, `front.ms_carve_db`); climax rule; the same `master`.
 
 Two rules behind the order:
 - **Pedals change character, not level.** Each stem's chain is loudness-matched to its input. Level belongs
@@ -156,6 +157,30 @@ left to drums, bass and voice. The low end always stays mono, so it is solid on 
 Why shave on the drum stem: a master limiter that catches every snare hit turns the whole band down on each
 hit, and that pumping is heard as blur. Shaving the drum peaks on the stem, with a fast release, leaves the
 rest of the band alone.
+
+## `clarity`
+
+For a band take that sounds dull or soft-edged (`scripts/mix/clarity_fx.py`). Applied to every band stem
+after the drum peak shave. **On by default for every band mix:** drum attack, kick duck and mono lows always
+run; only `air` waits until it measures a dull band.
+
+| knob | default | up | down / off |
+|---|---|---|---|
+| `air.mix` | 0.5 | more top end made from the 2.5–6 kHz range (cymbal sizzle, pick edge) on `air.roles` (`scale` per role: strings 0.6) | 0 = off |
+| `air.only_if_top_below_db` | -10 | air also on a band that already has some top end | (lower) air only on very dull bands; `null` = always |
+| `drum_attack_db` | 2 | the start of each drum hit louder than its ring: drums stand out more on each hit, and the master limiter works harder | 0 = off |
+| `kick_duck_db` (below `kick_duck_below_hz` 150) | 3 | the bass's low end steps further aside on each kick | 0 = off |
+| `mono_low_hz` | 120 | more of the low end in mono (tighter, centred) | 0 = off |
+
+- **Air measures first.** It runs only when the band's 8–12 kHz is more than 10 dB under its 1–2 kHz
+  (`loudness_report.json` -> `clarity.air.band_top_end_db`). A band rendered from a bright demo, or a real
+  recording, has its own top end and is left alone.
+- **Drum attack against the limiter**, on a test chorus (drums over the band on each hit / limiter p95):
+  off +3.6 dB / 1.8 dB; 2 dB +5.1 / 3.1; 3 dB +5.8 / 3.7; 4 dB +6.4 / 4.3. The verse-to-chorus jump moved
+  less than 0.3 LU. Before the peak shave the boost did nothing (the shave took it back).
+- **An existing `rig.json` keeps its own values.** Keys it lacks are filled from the default, so a song mixed
+  before `clarity` existed gets these defaults on its next mix. Set them to 0 there to keep an earlier mix
+  exactly as it was.
 
 ## `duck_on_drum_hits`
 
@@ -261,13 +286,14 @@ Two measured lessons:
 | `hpf_hz` | 90 | thinner, less rumble and breath pops | fuller |
 | `box_db` at `box_hz` | -2 at 300 Hz | (less cut) fuller | less boxy |
 | `lowmid_db` at `lowmid_hz` | 0 at 450 Hz | | less "box"; -2 to -3 for a voice that is loud but unclear |
+| `cut2_db` at `cut2_hz` | 0 at 650 Hz | | a second, narrower cut for a box left at 500–1000 Hz after the 450 Hz cut (typical after voice conversion: the lead stem's 500–1000 Hz was 8 dB over its 1–2 kHz; -6 took it to under 5) |
 | `presence_db` (3 kHz) | 2 | words clearer, harder | softer, further back; a dark voice (e.g. after voice conversion) wants 3-4 |
 | `shelf5k_db` | 0 | consonants crisper | |
 | `air_shelf_db` (10 kHz) | 1.5 | more air, if the voice has any | |
 | `air` (exciter, 0-1) | 0 | air made from the 3-7 kHz band, for a voice with nothing above 12 kHz (EQ cannot boost what is not there) | |
 | `deess` | 5-9 kHz, -30 dB, 4:1 | (lower threshold, higher ratio) softer "s" | more sibilance |
 | `comp1` / `comp2` | 3:1 fast, 2:1 slow | steadier voice over a loud band | more natural dynamics |
-| `level` | by energy: 0 -> +3.5, 0.5 -> +3, 1 -> +2.5 dB | voice over the band where it sings, before the `front` tools; `by_role`, `by_name` override | |
+| `level` | by energy: 0 -> +3.5, 0.5 -> +3, 1 -> +2.5 dB | voice over the band where it sings, set after `front.density` and before the rider; `by_role`, `by_name` override | |
 | `leveller` | 400 ms, strength 0.5, +-4 dB | evens out loud and soft phrases | more phrasing left |
 | `reverb` | plate, 90 ms pre-delay, send -21 dB | further away, bigger | drier, closer |
 | `echo` | `1/8`, feedback 0.25, send -26 dB | more repeats, more space | |
@@ -279,6 +305,7 @@ Two measured lessons:
 | `front.density` | 0.25 | parallel compression + soft saturation: denser, closer, quiet syllables up | more natural dynamics; 0 = off |
 | `front.fx_duck_db` | 5 | reverb/echo step back further while the voice sings (they bloom in the gaps) | 0 = off |
 | `front.deess_last_db` | -8 | (higher, e.g. -6) fewer 's' sounds caught | (lower, e.g. -10) catches more; 0 = off. The LAST stage of the voice |
+| `front.deess_last_max_db` | 8 | the most the 's' band is turned down. If a lower threshold changes nothing, this cap is being hit: raise it (12–14) | |
 
 Measured lessons:
 - **In front, not louder.** A voice that sounds blended in usually measures +1 to +2 LU over the band, under

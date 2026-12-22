@@ -28,6 +28,18 @@ Things that cost hours, or the whole result, when making songs end to end with a
   - keep the critical path in the main loop;
   - tell the person the rough cost before a big fan-out.
 
+## Testing a fix
+
+- **Change one thing per test.** A dull band suggested two fixes: the full model, and a brighter demo. Testing
+  them apart (2 seeds each, one chorus, loudness-matched) showed the model alone changed nothing and the demo
+  did all of it. Testing them together would have credited the wrong one.
+- **Test on one chunk before the whole song.** One chorus with 2 seeds per setting took 15–20 minutes; a
+  whole song takes hours, and the person may still prefer the old performance.
+- **Check that a setting really reached the tool.** A model named in a request was quietly replaced by the
+  loaded one; only the server's log said so. Read back what was used (`band/chunks/*.json` -> `server_model`).
+- **New defaults reach old songs.** A key missing from a song's `rig.json` is filled from the default, so a
+  re-mix after a skill update can change. Note it in the song's log, and pin values when an old mix must stay.
+
 ## Versions and files
 
 - **One folder per version.** Never overwrite a delivered version. The person may prefer the older one, and

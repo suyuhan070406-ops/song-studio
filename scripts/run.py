@@ -4,6 +4,7 @@
     python scripts/run.py <work> --from band --to band_mix
     python scripts/run.py <work> --only vocal_mix
     python scripts/run.py <work> --demo-band             # band stems from the soundfont demo (no AI band)
+    python scripts/run.py <work> --bright-demo --ace-model base   # a brighter demo for the AI band to copy, full model
     python scripts/run.py <work> --list                  # the stages and what each runs
 
 Stages that don't apply are skipped and say why: no melody means no vocal stages; no harmony sections means
@@ -40,8 +41,9 @@ def stages(work: Path, a) -> list[tuple[str, list[str] | None, str]]:
     seeds = ["--seeds", str(a.seeds)]
     out = [
         ("arrange", [S / "score/arrange.py", work], ""),
-        ("demo", [S / "score/render_demo.py", work], ""),
-        ("band", None if a.demo_band else [S / "band/render_band.py", work, *seeds], "--demo-band"),
+        ("demo", [S / "score/render_demo.py", work] + (["--bright"] if a.bright_demo else []), ""),
+        ("band", None if a.demo_band else [S / "band/render_band.py", work, *seeds] + (["--model", a.ace_model] if a.ace_model else []),
+         "--demo-band"),
         ("stems", [S / "band/stems_from_demo.py", work] if a.demo_band else [S / "band/separate.py", work], ""),
         ("band_layers", [S / "mix/score_layers.py", work] if layers else None, "no score_layers in rig.json"),
         ("band_mix", [S / "mix/master_band.py", work], ""),
@@ -102,6 +104,8 @@ def main():
     ap.add_argument("--seeds", type=int, default=2, help="takes per chunk for the band and the vocal (default 2)")
     ap.add_argument("--version", default=time.strftime("v%Y%m%d-%H%M"), help="release folder version label")
     ap.add_argument("--no-tune", action="store_true", help="skip the score-informed pitch correction of the lead")
+    ap.add_argument("--bright-demo", action="store_true", help="render a drier, brighter demo: the AI band copies its tone")
+    ap.add_argument("--ace-model", choices=["turbo", "base"], help="require the ACE-Step server to run this model for the band")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
     work = C.work_dir(a.work)
@@ -119,7 +123,8 @@ def main():
         if c is None:
             print(f"\n== {n}: skipped ({r})"); continue
         if n in ("band", "sing") and not ace_up():
-            sys.exit(f"\n{n} needs the ACE-Step server: start it with  python {S / 'band/ace_server.py'}  "
+            mdl = f" --model {a.ace_model}" if a.ace_model and n == "band" else ""
+            sys.exit(f"\n{n} needs the ACE-Step server: start it with  python {S / 'band/ace_server.py'}{mdl}  "
                      f"(it runs in the background), then re-run with --from {n}")
         cmds = checks(work, C.load_spec(work)) if c == "checks" else [c]
         for k, cmd in enumerate(cmds):

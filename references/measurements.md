@@ -9,6 +9,7 @@ listen for.
 | Prosody | `score/arrange.py` -> `reports/prosody.md` | highest and longest note of each line on a stressed syllable; stressed syllables on pulses | every sung line passes |
 | Chords heard | `check/chords.py` | fraction of bars whose written chord is heard (chroma vs chord templates) | Ceiling = the same detector on the score demo (often 60–70% for jazz-coloured harmony, lower in solos). A take far below the demo has drifted |
 | Mud / clarity | `check/mud.py`, `check/clarity.py` | per section: octave balance, stems crowding each other, drums' lead over the band, limiter work | Compare versions. Moves under about 0.4 dB are noise |
+| Top end of the band | `render_demo.py` (prints it), `loudness_report.json` -> `clarity.air.band_top_end_db` | 8–12 kHz against 1–2 kHz, dB | A dull AI band take about -16; a classic demo about -17; a bright demo about -6; a bright band take about -4. Air is added below -10 |
 | Section loudness | `loudness_report.json` (mix stage) | LUFS per section, soft-to-loud jumps in LU, climax vs everything else | Rock: verse to chorus about 5–8 LU; the climax loudest |
 | Master specs | `loudness_report.json` | integrated LUFS, true peak, limiter reduction | -14 (or -15) LUFS, at most -1 dBTP |
 | Vocal take | `vocal/metrics.py` -> `vocal/pick.json` | pitch within 50 c of the notes, note coverage, extra singing, words on time, words recognised | Good AI takes: 89–96% / 77–95% / 70–82% |

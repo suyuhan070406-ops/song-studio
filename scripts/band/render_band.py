@@ -2,16 +2,18 @@
 against the score, the best take per chunk kept, and the chunks stitched on bar lines into one band take.
 
     python scripts/band/render_band.py <work> [--seeds 2] [--noise 0.25] [--sections "Verse 1,Chorus"]
-                                              [--target 30 --min 20 --max 60] [--no-render] [--plan]
+                                              [--target 30 --min 20 --max 60] [--model base] [--no-render] [--plan]
 
 Reads  <work>/demo/demo_instrumental.wav, score/form.json, song.json (style caption, key, section cues)
-Writes <work>/band/chunks/Kxx_bAAA-BBB_src.wav, _lyrics.txt, _seed<S>_n<NN>.wav (+ .json request log)
+Writes <work>/band/chunks/Kxx_bAAA-BBB_src.wav, _lyrics.txt, _seed<S>_n<NN>[b].wav (b = from a bright demo; + .json log)
        <work>/band/chunks/scores.json (every take's scores, cached), <work>/band/pick.json (plan, all scores, pick)
        <work>/band/band_take.wav (the stitched band, same length and rate as the demo), a note in <work>/log.md
 
 Needs the ACE-Step server (scripts/band/ace_server.py). Resumable: takes that exist are not rendered again, so
-an interrupted run just continues; --no-render only rescores, picks and stitches what exists. Every take in
-band/chunks competes in the pick, including other seeds or --noise values from earlier runs.
+an interrupted run just continues; --no-render only rescores, picks and stitches what exists. Every take of
+the current demo tone (demo/levels.json "tone") competes in the pick, including other seeds or --noise values
+from earlier runs; takes of the other tone are kept but left out. --model only checks that the server runs
+that model (it is chosen when the server starts: ace_server.py --model base).
 
 What the lessons behind each choice are:
 - Chunks, not one long cover. A single cover of a whole long song kept the arrangement's shape but drifted
@@ -232,8 +234,8 @@ def main():
     ap.add_argument("--target", type=float, default=30.0, help="target chunk length (s)")
     ap.add_argument("--min", type=float, default=20.0); ap.add_argument("--max", type=float, default=60.0)
     ap.add_argument("--steps", type=int, default=32); ap.add_argument("--guidance", type=float, default=7.0)
-    ap.add_argument("--model", help="ACE-Step DiT, e.g. acestep-v15-base (default: the server's, usually turbo, "
-                                    "which clamps steps to 8 and ignores guidance)")
+    ap.add_argument("--model", help="require the server to run this DiT: turbo or base (the model is chosen when the "
+                                    "server starts: ace_server.py --model base); default: whatever it runs")
     ap.add_argument("--no-render", action="store_true", help="only score, pick and stitch existing takes")
     ap.add_argument("--plan", action="store_true", help="only print the chunk plan")
     a = ap.parse_args()
@@ -258,7 +260,14 @@ def main():
         unknown = want - set(named)
         if unknown: sys.exit(f"unknown sections: {', '.join(sorted(unknown))} (known: {', '.join(named)})")
     seeds = [a.seed_base + i for i in range(a.seeds)]
-    tag = f"n{round(a.noise * 100):02d}"
+    lv = work / "demo" / "levels.json"
+    tone = (C.read_json(lv).get("tone") if lv.exists() else None) or "classic"
+    bright = tone == "bright"
+    tag = f"n{round(a.noise * 100):02d}" + ("b" if bright else "")   # takes of a bright demo never mix with the others
+    if a.model and not a.no_render and A.health():
+        have, want_m = A.server_model(), A.model_name(a.model)
+        if have and have != want_m:
+            sys.exit(f"the ACE-Step server runs {have}, not {want_m}: python scripts/band/ace_server.py --model {a.model}")
     ts = spec.get("time_signature", form.d.get("time_signature", "4/4"))
 
     # render
@@ -292,8 +301,9 @@ def main():
     picks, files, complete = [], [], True
     for ch, (i0, i1, pb0) in zip(chunks, spans):
         src = cdir / f"{ch['name']}_src.wav"; takes = []
-        for w in sorted(cdir.glob(f"{ch['name']}_seed*.wav")):   # every take of this chunk, any seed or noise
+        for w in sorted(cdir.glob(f"{ch['name']}_seed*.wav")):   # every take of this chunk and demo tone, any seed or noise
             if ".part" in w.name: continue                         # an unfinished download
+            if w.stem.endswith("b") != bright: continue             # a take of the other demo tone
             key = w.name; mt = w.stat().st_mtime
             if key not in cache or cache[key].get("mtime") != mt:
                 cache[key] = {**score_take(w, src, form, ch, pb0), "mtime": mt}
@@ -315,7 +325,10 @@ def main():
         if best: print(f"{ch['name']}: pick {best['file']}")
         else: print(f"{ch['name']}: no take yet")
 
-    pk = {"settings": {"noise": a.noise, "strength": 1.0, "steps": a.steps, "guidance": a.guidance, "model": a.model,
+    used = sorted({(C.read_json(cdir / t["file"].replace(".wav", ".json")).get("server_model") or "unknown")
+                   for c in picks for t in c["takes"] if t["file"] == c["pick"] and (cdir / t["file"].replace(".wav", ".json")).exists()})
+    pk = {"settings": {"noise": a.noise, "strength": 1.0, "steps": a.steps, "guidance": a.guidance, "model": used or a.model,
+                       "demo_tone": tone,
                        "target_s": a.target, "pad_bars": PAD_BARS, "crossfade_s": [XF_PRE, XF_POST],
                        "caption": cap, "pick_rule": "max chords + 0.5 x on_time; within 0.02 of best -> least copy"},
           "chunks": picks}

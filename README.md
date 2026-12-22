@@ -83,7 +83,7 @@ scripts/run.py           runs the pipeline stages in order
 scripts/score/           song.json -> score, MIDI, melody sheet, prosody check, soundfont demo
 scripts/band/            ACE-Step server and client, AI band render, stem separation
 scripts/vocal/           guide vocal, AI singing, own-timbre conversion, harmony, vocal metrics
-scripts/mix/             band master, score layers, vocal mix and master, the effects rig
+scripts/mix/             band master, clarity tools, score layers, vocal mix and master, the effects rig
 scripts/check/           chords heard, mud, clarity, words heard, version comparison
 scripts/release/         DAWproject export, versioned release folder
 scripts/setup/           Mac installer, doctor, Seed-VC Apple Silicon patch
