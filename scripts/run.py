@@ -33,7 +33,8 @@ def stages(work: Path, a) -> list[tuple[str, list[str] | None, str]]:
     """(name, command or None, reason when skipped)"""
     spec = C.load_spec(work)
     v, h, u = has_vocal(spec), has_harmony(spec), has_user_voice(spec)
-    lead = "vocal/lead_user.wav" if u else "vocal/lead.wav"
+    raw = "vocal/lead_user.wav" if u else "vocal/lead.wav"
+    lead = raw.replace(".wav", "_tuned.wav") if not a.no_tune else raw
     rig = work / "rig.json"
     layers = rig.exists() and bool(C.read_json(rig).get("score_layers"))
     seeds = ["--seeds", str(a.seeds)]
@@ -48,6 +49,8 @@ def stages(work: Path, a) -> list[tuple[str, list[str] | None, str]]:
         ("sing", [S / "vocal/sing.py", work, *seeds] if v else None, "no melody in song.json"),
         ("voice", [S / "vocal/convert_voice.py", work] if v and u else None,
          "no vocal.user_voice with consent in song.json" if v else "no melody"),
+        ("tune", [S / "vocal/tune.py", work, "--lead", raw] if v and not a.no_tune else None,
+         "--no-tune" if v else "no melody in song.json"),
         ("harmony", [S / "vocal/harmony.py", work, "--lead", lead] if h else None, "no section has \"harmony\": true"),
         ("vocal_mix", [S / "mix/mix_vocal.py", work, "--lead", lead] + (["--harmony", "vocal/harmony.wav"] if h else ["--harmony", "none"])
          if v else None, "no melody in song.json"),
@@ -65,6 +68,7 @@ def checks(work: Path, spec) -> list[list[str]]:
         if (work / "mix" / m).exists():
             cmds += [[S / "check/mud.py", work, "--mix", m], [S / "check/clarity.py", work, "--mix", m]]
     if has_vocal(spec) and (work / "mix" / "vocal").exists():
+        cmds.append([S / "check/vocal_front.py", work, "--mix", "vocal"])
         master = next((p for p in (work / "mix" / "vocal").glob("*.wav") if "pre-master" not in p.name), None)
         if master:
             cmds.append([S / "check/intelligibility.py", work, "--mix", master, "--label", "vocal"])
@@ -97,6 +101,7 @@ def main():
     ap.add_argument("--demo-band", action="store_true", help="band stems from the soundfont demo instead of the AI band")
     ap.add_argument("--seeds", type=int, default=2, help="takes per chunk for the band and the vocal (default 2)")
     ap.add_argument("--version", default=time.strftime("v%Y%m%d-%H%M"), help="release folder version label")
+    ap.add_argument("--no-tune", action="store_true", help="skip the score-informed pitch correction of the lead")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
     work = C.work_dir(a.work)

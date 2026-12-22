@@ -55,10 +55,11 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 | 7 | guide vocal | `scripts/vocal/guide.py` | `vocal/guide.wav` |
 | 8 | AI vocal | `scripts/vocal/sing.py` | `vocal/lead.wav`, `vocal/pick.json` |
 | 9 | own timbre (optional) | `scripts/vocal/prepare_reference.py`, `scripts/vocal/convert_voice.py` | `vocal/lead_user.wav` |
-| 10 | harmony (optional) | `scripts/vocal/harmony.py` | `vocal/harmony.wav` |
-| 11 | vocal mix + master | `scripts/mix/mix_vocal.py` | `mix/vocal/` |
-| 12 | checks | `scripts/check/{chords,mud,clarity,intelligibility,compare}.py` | `reports/` |
-| 13 | deliver | `scripts/release/package.py` (+ `dawproject.py`) | `release/<Title> <version>/` |
+| 10 | pitch | `scripts/vocal/tune.py` (note centres onto the score, formants kept) | `vocal/*_tuned.wav`, `reports/tune_*.json` |
+| 11 | harmony (optional) | `scripts/vocal/harmony.py` | `vocal/harmony.wav` |
+| 12 | vocal mix + master (voice in front: rig `vocal.front`) | `scripts/mix/mix_vocal.py` | `mix/vocal/` |
+| 13 | checks | `scripts/check/{chords,mud,clarity,vocal_front,intelligibility,compare}.py` | `reports/` |
+| 14 | deliver | `scripts/release/package.py` (+ `dawproject.py`) | `release/<Title> <version>/` |
 
 - `python scripts/run.py <work> --from <stage> --to <stage>` runs a range of stages in order, under
   caffeinate, logging each one.
@@ -81,8 +82,11 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
    - Separate the stems.
    - Mix with the rig; check mud, clarity, section contrasts and the climax.
    - See `references/arrangement.md` and `references/mixing.md`. The knobs are in `references/rig.md`.
-5. **Vocal.** Make the expressive guide, then the AI sing. Convert to their timbre only with consent. Add
-   harmony, then the vocal mix, and check words in the mix (`references/vocals.md`).
+5. **Vocal.**
+   - Make the expressive guide, then the AI sing. Convert to their timbre only with consent.
+   - Tune the note centres, add harmony from the tuned lead, then the vocal mix.
+   - Check that the voice sits in front (`vocal_front.py`) and how many words come through
+     (`references/vocals.md`, `references/mixing.md`).
 6. **Review.**
    - `check/compare.py` against the previous version, then the A/B excerpt, then the person's ears.
    - Turn each comment into one knob and re-run only the stages after it.

@@ -106,8 +106,10 @@ python scripts/vocal/guide.py $W                        # sung guide (TTS words 
 python scripts/vocal/sing.py $W --seeds 2               # ACE-Step sings it over the band; best take per chunk
 python scripts/vocal/prepare_reference.py $W            # ONLY with the person's own recording + consent in song.json
 python scripts/vocal/convert_voice.py $W                #   (stop the ACE server first: scripts/band/ace_server.py --stop)
-python scripts/vocal/harmony.py $W                      # if the spec has harmony sections
-python scripts/mix/mix_vocal.py $W --lead vocal/lead_user.wav --harmony vocal/harmony.wav   # or vocal/lead.wav
+python scripts/vocal/tune.py $W --lead vocal/lead_user.wav  # note centres onto the score (or vocal/lead.wav) -> *_tuned.wav
+python scripts/vocal/harmony.py $W --lead vocal/lead_user_tuned.wav   # if the spec has harmony sections
+python scripts/mix/mix_vocal.py $W --lead vocal/lead_user_tuned.wav --harmony vocal/harmony.wav
+python scripts/check/vocal_front.py $W --mix vocal          # in front of the band, or blended in?
 python scripts/check/intelligibility.py $W --mix "$W/mix/vocal/<Title>.wav" --label vocal
 ```
 

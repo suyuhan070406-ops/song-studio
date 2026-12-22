@@ -89,6 +89,41 @@ The costs:
   measured drop. Choose settings by the measured result, not by the knob value. Three variants rendered side
   by side are cheap.
 
+### "The voice sounds blended into the band": putting it in front
+
+Measure first: `python scripts/check/vocal_front.py <work> --mix vocal`. One rock mix the person called
+"blended in" measured:
+- the voice only **+1.7 LU** over the band;
+- louder than the band inside 1–4 kHz only **45%** of the singing time;
+- reverb plus echo only **7.7 dB under** the dry voice.
+
+Turning the voice up is not the fix: level makes a voice louder, not closer. What placed it in front
+(`rig.json "vocal" -> "front"`, `scripts/mix/front.py`):
+
+| tool | setting | what it does |
+|---|---|---|
+| reverb + echo | 15–18 dB under the dry voice, 90 ms pre-delay | Words dry and close; the space comes after them |
+| reverb duck | -5 dB while the voice sings | It blooms between phrases |
+| centre carve | -3.5 dB in the melodic parts' mid channel, 1–4 kHz, while the voice sings | The voice is in the centre; this opens exactly that spot, and the band keeps its width |
+| rider | keeps the voice about +2.5 dB over the band inside 1–4 kHz, phrase by phrase | Lifts up to 5 dB, cuts at most 1.5 |
+| parallel compression + soft saturation | 25% | Quiet syllables come up; the voice gets denser and closer |
+| last de-esser | ratio-driven | Everything above raises the "s" sounds; this de-esser must come **last** |
+
+Results:
+- the voice went to **+4.7 LU** over the band;
+- louder than the band in 1–4 kHz **74%** of the time;
+- the reverb ended up 17.7 dB under the dry voice;
+- the "s" sounds were softer than before;
+- the words heard in the mix stayed the same or improved.
+
+Traps found on the way:
+- **A rider measuring over a wide band** (300 Hz–5 kHz) turned the voice *down* by 2.5 dB: the voice's own
+  low-mids made it look loud enough. Measure in 1–4 kHz.
+- **+6 LU and more over the band sounds like karaoke,** and it drops an instrumental climax below the sung
+  choruses. Aim for about +4 to +5.
+- **Without the last de-esser,** the loudest "s" came within 2 dB of the voice body, which is harsh.
+- **When the voice gets louder, so do its low-mids.** Cut the box a little more (e.g. -7 → -10 dB at 450 Hz).
+
 ### Keep the climax the loudest point
 
 - A vocal on top of the last chorus can make it louder than the instrumental climax that follows.

@@ -23,6 +23,9 @@ Then:
   - the harmony gets the same level moves, harmony_db under the lead, panned a little off centre
   - sends: a plate (30 ms pre-delay, 200 Hz-7 kHz) and a tempo-synced echo (an eighth note by default)
   - room for the words: the mid-range instruments dip in 1.5-4 kHz while the voice sings
+  - in front of the band, not just louder (rig "vocal" -> "front", scripts/mix/front.py): parallel compression
+    + saturation, a rider holding the voice over the band in 1-4 kHz, the melodic parts' CENTRE channel opened
+    in 1-4 kHz while the voice sings, reverb/echo ducked under the voice, and a last de-esser
   - climax rule: the voice makes the sung sections louder, so after normalisation an instrumental climax
     falls below them; the whole mix (band and voice together, so their balance holds) is lifted from the
     loudest section of the instrumental on until it leads again
@@ -34,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1])); sys.path.insert(0,
 import numpy as np
 import common as C
 import mixlib as M
+import front as F
 
 SR = M.SR
 
@@ -118,8 +122,11 @@ def main():
     curve = lambda vals: M.section_curve(form, vals, N, SR)
     print(f"{title}: lead {lead_p.name}" + (f", harmony {harm_p.name}" if harm_p else "") + f" over mix/{a.band} ({len(band)} stems)")
 
+    FR = V.get("front", {})
     v = vchain(M.fit(C.read_audio(lead_p, SR)[0], N), V)
     hv = vchain(M.fit(C.read_audio(harm_p, SR)[0], N), V) if harm_p else None
+    if float(FR.get("density", 0)):                  # parallel compression + soft saturation: denser, closer
+        v = F.density(v, SR, float(FR["density"]))
     band0 = sum(band.values())                       # the instrumental as mixed (its pre-master mix)
 
     # ---- level per section (vocal minus band where the voice sings) + phrase leveller
@@ -155,6 +162,16 @@ def main():
         pan = float(V.get("harmony_pan", 0.3))
         hm = hv.mean(1) * (10 ** ((gain_db + float(V.get("harmony_db", -6))) / 20)).astype(np.float32)
         hv = (np.stack([hm * np.cos((pan + 1) * np.pi / 4), hm * np.sin((pan + 1) * np.pi / 4)], 1) * 1.414).astype(np.float32)
+    # ---- in front of the band: a rider lifts the words the band covers (1-4 kHz), then the last de-esser
+    front_rep = {}
+    if FR.get("rider_db"):
+        rg, front_rep["rider"] = F.rider_gain(v, band0, SR, target_db=float(FR["rider_db"]),
+                                              max_up=float(FR.get("rider_max_up_db", 5)), max_down=float(FR.get("rider_max_down_db", 1.5)))
+        v = (v * (10 ** (rg / 20))[:, None]).astype(np.float32)
+        if hv is not None: hv = (hv * (10 ** (rg / 20))[:, None]).astype(np.float32)
+    if FR.get("deess_last_db"):
+        v = F.deess(v, SR, thresh_db=float(FR["deess_last_db"]))
+        if hv is not None: hv = F.deess(hv, SR, thresh_db=float(FR["deess_last_db"]))
     vsend = v + hv if hv is not None else v
 
     # ---- sends: plate + tempo-synced echo (the harmony goes into them too)
@@ -166,6 +183,9 @@ def main():
     echo = Pedalboard([HighpassFilter(float(ec.get("hp_hz", 300))), LowpassFilter(float(ec.get("lp_hz", 5000))),
                        Delay(delay_seconds=echo_s, feedback=float(ec.get("feedback", .25)), mix=1.0)])(vsend.T.copy(), SR).T
     fx = (plate * 10 ** (float(rv.get("send_db", -16)) / 20) + echo * 10 ** (float(ec.get("send_db", -21)) / 20)).astype(np.float32)
+    venv_f = F.vocal_env(v, SR)
+    if float(FR.get("fx_duck_db", 0)):               # the space steps back while the voice sings, blooms in the gaps
+        fx = F.duck_fx(fx, venv_f, SR, float(FR["fx_duck_db"]))
 
     # ---- room for the words: mid-range instruments dip in 1.5-4 kHz while the voice sings
     bd = V.get("band_duck", {}); ducked = []
@@ -177,6 +197,10 @@ def main():
         for k in band:
             if set(roles[k]) & set(bd.get("roles", [])):
                 band[k] = band[k] + g * sosfiltfilt(sos, band[k], axis=0).astype(np.float32); ducked.append(k)
+    if float(FR.get("ms_carve_db", 0)):              # open the band's CENTRE in 1-4 kHz (the voice is there), keep its width
+        for k in band:
+            if set(roles[k]) & set(FR.get("carve_roles", bd.get("roles", []))):
+                band[k] = F.ms_carve(band[k], venv_f, SR, 1000, 4000, float(FR["ms_carve_db"]))
 
     # ---- climax rule: the loudest section of the instrumental stays the loudest with the voice in
     cl = V.get("climax", {}); clim = {"on": bool(cl.get("on", True))}
@@ -237,7 +261,7 @@ def main():
     rep = {"title": title, "mix": a.name, "master": ms, "pre_master_lufs": round(M.lufs(mix), 2), "sections_lufs": sec_l,
            "contrasts": M.contrasts(secs, sec_l), "section_energy": {s["name"]: s["energy"] for s in secs},
            "vocal_sections": vsec, "vocal_minus_band_db": vmb, "vocal_minus_band_octaves_db": vmb_oct,
-           "ducked_for_words": ducked, "climax_rule": clim, "settings": settings}
+           "ducked_for_words": ducked, "front": {**FR, **front_rep}, "climax_rule": clim, "settings": settings}
     C.write_json(out / "loudness_report.json", rep)
     C.write_json(out / "vocal_settings.json", settings)
 

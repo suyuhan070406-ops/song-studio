@@ -87,6 +87,28 @@ See references/ace-step.md:
   In one case words recognised in the vocal alone fell from 72% to 52%, while the same chunk in the finished
   mix improved. The mix is what people hear.
 
+## Pitch: correct the note centres, keep the singer (`scripts/vocal/tune.py`)
+
+An AI-sung or voice-converted lead lands most notes, but leaves some 20–60 cents flat or sharp. Those sound
+"out of tune" much more than vibrato does. tune.py fixes them against the score:
+- **The centre of each note** (the median of its held middle) is pulled onto the written pitch: 90% of the way
+  by default, so it stays human. Notes within 6 cents are left alone.
+- **Scoops, vibrato, glides and falls are untouched,** because the whole note moves by one amount.
+- **Rubber Band does the shifting,** through pedalboard, with formants preserved, so the voice doesn't turn
+  robotic. Timing, level and word clarity come out unchanged.
+- **Notes 1–3 semitones off and held steadily** are treated as wrong notes and corrected fully.
+- **Notes further off are listed with their times** for the person to check by ear. They may be real wrong
+  notes, which need a re-sing, or pitch-tracker errors.
+
+Measured:
+- a converted full-length lead: notes within 10 cents 69% → 84%, median error 4.9 → 2.5 cents;
+- a short AI lead: 81% → 94%.
+
+Run it before the harmony, so the harmony is built from the tuned lead.
+
+**Do not narrow vibrato with a pitch shifter.** It was tried and made the pitch worse: a 5 Hz wobble can't be
+followed at Rubber Band's 21 ms update rate. If the vibrato is too deep, make a calmer guide and re-sing.
+
 ## Harmony (`scripts/vocal/harmony.py`)
 
 - The harmony is made from the lead itself: WORLD moves each note to the written harmony pitch and keeps the

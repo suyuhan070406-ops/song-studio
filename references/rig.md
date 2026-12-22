@@ -267,15 +267,26 @@ Two measured lessons:
 | `air` (exciter, 0-1) | 0 | air made from the 3-7 kHz band, for a voice with nothing above 12 kHz (EQ cannot boost what is not there) | |
 | `deess` | 5-9 kHz, -30 dB, 4:1 | (lower threshold, higher ratio) softer "s" | more sibilance |
 | `comp1` / `comp2` | 3:1 fast, 2:1 slow | steadier voice over a loud band | more natural dynamics |
-| `level` | by energy: 0 -> +3, 0.5 -> +2, 1 -> +1.5 dB | voice over the band where it sings; `by_role`, `by_name` override | |
+| `level` | by energy: 0 -> +3.5, 0.5 -> +3, 1 -> +2.5 dB | voice over the band where it sings, before the `front` tools; `by_role`, `by_name` override | |
 | `leveller` | 400 ms, strength 0.5, +-4 dB | evens out loud and soft phrases | more phrasing left |
-| `reverb` | plate, 30 ms pre-delay, send -16 dB | further away, bigger | drier, closer |
-| `echo` | `1/8`, feedback 0.25, send -21 dB | more repeats, more space | |
+| `reverb` | plate, 90 ms pre-delay, send -21 dB | further away, bigger | drier, closer |
+| `echo` | `1/8`, feedback 0.25, send -26 dB | more repeats, more space | |
 | `harmony_db` / `harmony_pan` | -6 / 0.3 | harmony louder / wider | |
 | `band_duck` | 3.5 dB in 1.5-4 kHz | more room for the words in the guitars, keys and strings | the band less affected |
 | `climax` | on, margin 1 dB, max 4 dB | | |
+| `front.rider_db` | 2.5 | the voice kept further over the band in 1-4 kHz, phrase by phrase (lifts up to `rider_max_up_db` 5, cuts at most `rider_max_down_db` 1.5) | closer to the band; 0 = off |
+| `front.ms_carve_db` | 3.5 | a bigger hole in the CENTRE of `carve_roles` at 1-4 kHz while the voice sings (their width stays) | the band less affected; 0 = off |
+| `front.density` | 0.25 | parallel compression + soft saturation: denser, closer, quiet syllables up | more natural dynamics; 0 = off |
+| `front.fx_duck_db` | 5 | reverb/echo step back further while the voice sings (they bloom in the gaps) | 0 = off |
+| `front.deess_last_db` | -8 | (higher, e.g. -6) fewer 's' sounds caught | (lower, e.g. -10) catches more; 0 = off. The LAST stage of the voice |
 
 Measured lessons:
+- **In front, not louder.** A voice that sounds blended in usually measures +1 to +2 LU over the band, under
+  half of its singing time louder than the band in 1-4 kHz, and a reverb return only ~8 dB under the dry
+  voice. The `front` defaults plus reverb -21 / echo -26 / pre-delay 90 ms took such a mix to +4.7 LU, 74%
+  and -17.7 dB (`scripts/check/vocal_front.py` measures all three). Past about +6 LU it turns into karaoke.
+- **Make it louder, and the low-mids come along.** When you raise the voice, also deepen `lowmid_db`
+  (e.g. -7 -> -10).
 - **The de-esser comes after the brightening.** Presence, the 5 kHz shelf and the exciter all raise the
   sibilants; a de-esser placed before them misses what they add.
 - **About +1.5 dB over a loud chorus, not 0.** With the voice level with the band, many words that are clear
@@ -294,7 +305,7 @@ Measured lessons:
 
 How a singer and engineer would do the same: a dynamic microphone or a large-diaphragm condenser a hand's
 width away, a de-esser, a 3:1 compressor with a fast attack (about 5 ms) catching 3-6 dB, a plate reverb of
-about 1.5 s with 30 ms pre-delay, and an eighth-note echo low in the mix; the engineer rides the vocal fader
+about 1.5 s with 80-100 ms pre-delay (ducked by the voice), an eighth-note echo low in the mix; the engineer rides the vocal fader
 phrase by phrase.
 
 ## The reports
