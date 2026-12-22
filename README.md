@@ -44,7 +44,7 @@ There is also an optional route through Suno's official MCP.
 ## Install
 
 ```bash
-git clone <this repo> ~/.claude/skills/song-studio
+git clone https://github.com/suyuhan070406-ops/song-studio ~/.claude/skills/song-studio
 bash ~/.claude/skills/song-studio/scripts/setup/install_mac.sh
 python3 ~/.claude/skills/song-studio/scripts/setup/doctor.py
 ```
@@ -70,6 +70,27 @@ cp ~/.claude/skills/song-studio/templates/song.example.json "$W/song.json"
 python ~/.claude/skills/song-studio/scripts/run.py "$W" --demo-band     # score -> demo -> band mix (no AI band)
 python ~/.claude/skills/song-studio/scripts/run.py "$W"                 # the full pipeline (needs the ACE-Step server)
 ```
+
+## What's in the repo
+
+```
+SKILL.md                 how Claude runs a session (read by Claude Code)
+references/              the method: workflow, songwriting, arrangement, ACE-Step, vocals, mixing,
+                         rig knobs, measurements, Suno, release, lessons
+templates/               song.example.json: a complete 50-second example song spec
+rig/default_rig.json     the mixing desk every song starts from
+scripts/run.py           runs the pipeline stages in order
+scripts/score/           song.json -> score, MIDI, melody sheet, prosody check, soundfont demo
+scripts/band/            ACE-Step server and client, AI band render, stem separation
+scripts/vocal/           guide vocal, AI singing, own-timbre conversion, harmony, vocal metrics
+scripts/mix/             band master, score layers, vocal mix and master, the effects rig
+scripts/check/           chords heard, mud, clarity, words heard, version comparison
+scripts/release/         DAWproject export, versioned release folder
+scripts/setup/           Mac installer, doctor, Seed-VC Apple Silicon patch
+```
+
+Every script runs on its own (`python scripts/<group>/<name>.py <work folder> --help`) and documents what it
+reads and writes.
 
 ## Honest limits
 
