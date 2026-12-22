@@ -1,0 +1,32 @@
+# Measurements: what each check means, its noise, and its limits
+
+You cannot hear the song. These checks catch objective failures: wrong chords, a buried vocal, a flattened
+arc. They cannot tell whether it is good. Every report to the person should end by naming what they should
+listen for.
+
+| check | script | what it says | good / noise / ceiling |
+|---|---|---|---|
+| Prosody | `score/arrange.py` -> `reports/prosody.md` | highest and longest note of each line on a stressed syllable; stressed syllables on pulses | every sung line passes |
+| Chords heard | `check/chords.py` | fraction of bars whose written chord is heard (chroma vs chord templates) | Ceiling = the same detector on the score demo (often 60–70% for jazz-coloured harmony, lower in solos). A take far below the demo has drifted |
+| Mud / clarity | `check/mud.py`, `check/clarity.py` | per section: octave balance, stems crowding each other, drums' lead over the band, limiter work | Compare versions. Moves under about 0.4 dB are noise |
+| Section loudness | `loudness_report.json` (mix stage) | LUFS per section, soft-to-loud jumps in LU, climax vs everything else | Rock: verse to chorus about 5–8 LU; the climax loudest |
+| Master specs | `loudness_report.json` | integrated LUFS, true peak, limiter reduction | -14 (or -15) LUFS, at most -1 dBTP |
+| Vocal take | `vocal/metrics.py` -> `vocal/pick.json` | pitch within 50 c of the notes, note coverage, extra singing, words on time, words recognised | Good AI takes: 89–96% / 77–95% / 70–82% |
+| Words in the mix | `check/intelligibility.py` | Whisper on the finished mix vs on the vocal alone, per chunk | About ±3 points is noise: the same audio measured twice differed by 2.6. Whisper hallucinates repeated phrases at the end of chunks; read the transcript |
+| Vocal vs band per octave | `loudness_report.json` of the vocal mix | vocal minus band in each octave, per section | Boxy if low mids are 10 dB+ over the band; dull if 12–16 kHz is far under it |
+| Speaker similarity | `vocal/convert_voice.py` -> `voice_report.json` | the converted voice vs the person's recordings (0–1) | Their own two recordings score about 0.90 against each other; zero-shot conversion about 0.68–0.70 |
+| Comparison | `check/compare.py` | all of the above for two versions, plus an A/B excerpt | Report the deltas, not just the new values |
+
+## Reading the numbers honestly
+
+- **State the noise** next to the number. "60 → 66% (±3 noise)" is honest; "60 → 61%" is no change.
+- **Name what got worse,** not only what got better. Every change costs something. In past fixes:
+  - brighter consonants cost harsher "s" sounds;
+  - deeper vibrato cost the pitch score;
+  - a harmony cost two words.
+- **When a measurement contradicts itself,** trust the one closest to what people hear. If the converted
+  vocal alone lost words but the finished mix gained them, the mix wins.
+- **Detector ceilings are not targets.** A 38% chord score in a modal solo can be 90% of what that detector
+  can see there. Measure the score demo with the same detector before calling it weak.
+- **Never fake a listen.** Say "measured, not heard", and give the person a short A/B excerpt with one or two
+  specific questions.

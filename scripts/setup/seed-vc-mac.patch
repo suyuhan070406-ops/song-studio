@@ -1,0 +1,119 @@
+diff --git a/inference.py b/inference.py
+index 84d673b..0fed115 100644
+--- a/inference.py
++++ b/inference.py
+@@ -101,8 +101,11 @@ def load_models(args):
+         bigvgan_model = bigvgan.BigVGAN.from_pretrained(bigvgan_name, use_cuda_kernel=False)
+         # remove weight norm in the model and set to eval mode
+         bigvgan_model.remove_weight_norm()
+-        bigvgan_model = bigvgan_model.eval().to(device)
+-        vocoder_fn = bigvgan_model
++        # song-studio patch (Apple Silicon): BigVGAN's anti-aliased resampler (conv_transpose1d) fails on Apple MPS,
++        # so the vocoder runs on the CPU; the diffusion model stays on the GPU
++        voc_dev = torch.device('cpu') if device.type == 'mps' else device
++        bigvgan_model = bigvgan_model.eval().to(voc_dev)
++        vocoder_fn = lambda mel: bigvgan_model(mel.to(voc_dev)).to(device)
+     elif vocoder_type == 'hifigan':
+         from modules.hifigan.generator import HiFTGenerator
+         from modules.hifigan.f0_predictor import ConvRNNF0Predictor
+@@ -326,8 +329,8 @@ def main(args):
+         F0_ori = f0_fn(ori_waves_16k[0], thred=0.03)
+         F0_alt = f0_fn(converted_waves_16k[0], thred=0.03)
+ 
+-        F0_ori = torch.from_numpy(F0_ori).to(device)[None]
+-        F0_alt = torch.from_numpy(F0_alt).to(device)[None]
++        F0_ori = torch.from_numpy(F0_ori).float().to(device)[None]   # MPS has no float64
++        F0_alt = torch.from_numpy(F0_alt).float().to(device)[None]
+ 
+         voiced_F0_ori = F0_ori[F0_ori > 1]
+         voiced_F0_alt = F0_alt[F0_alt > 1]
+diff --git a/modules/rmvpe.py b/modules/rmvpe.py
+index 8d7811b..25e0bea 100644
+--- a/modules/rmvpe.py
++++ b/modules/rmvpe.py
+@@ -604,7 +604,7 @@ class RMVPE:
+         for bib in range(hidden.shape[0]):
+             f0s.append(self.decode(hidden[bib], thred=thred))
+         f0s = np.stack(f0s)
+-        f0s = torch.from_numpy(f0s).to(self.device)
++        f0s = torch.from_numpy(f0s).float().to(self.device)   # song-studio patch (Apple Silicon): MPS has no float64
+         # torch.cuda.synchronize()
+         # t3 = ttime()
+         # print("hmvpe:%s\t%s\t%s\t%s"%(t1-t0,t2-t1,t3-t2,t3-t0))
+diff --git a/train.py b/train.py
+index cd5f365..ec22ada 100644
+--- a/train.py
++++ b/train.py
+@@ -18,6 +18,11 @@ from optimizers import build_optimizer
+ from data.ft_dataset import build_ft_dataloader
+ from hf_utils import load_custom_model_from_hf
+ 
++def _rs_cpu(x, orig, new):
++    # song-studio patch (Apple Silicon): torchaudio's sinc resampler (conv1d with a large stride) fails on Apple MPS,
++    # so resample on the CPU and move the result back
++    return torchaudio.functional.resample(x.cpu(), orig, new).to(x.device)
++
+ class Trainer:
+     def __init__(self,
+                  config_path,
+@@ -136,7 +141,9 @@ class Trainer:
+     def build_converter(self, device, config):
+         from modules.openvoice.api import ToneColorConverter
+         ckpt_converter, config_converter = load_custom_model_from_hf("myshell-ai/OpenVoiceV2", "converter/checkpoint.pth", "converter/config.json")
+-        self.tone_color_converter = ToneColorConverter(config_converter, device=device)
++        # song-studio patch (Apple Silicon): OpenVoice's converter has a conv1d with > 65536 output channels, which Apple MPS
++        # cannot run (not even with PYTORCH_ENABLE_MPS_FALLBACK), so it runs on the CPU
++        self.tone_color_converter = ToneColorConverter(config_converter, device='cpu' if str(device).startswith('mps') else device)
+         self.tone_color_converter.load_ckpt(ckpt_converter)
+         self.tone_color_converter.model.eval()
+         se_db_path = load_custom_model_from_hf("Plachta/Seed-VC", "se_db.pt", None)
+@@ -241,29 +248,30 @@ class Trainer:
+ 
+         # get speaker embedding
+         if self.sr != 22050:
+-            waves_22k = torchaudio.functional.resample(waves, self.sr, 22050)
++            waves_22k = _rs_cpu(waves, self.sr, 22050)
+             wave_lengths_22k = (wave_lengths.float() * 22050 / self.sr).long()
+         else:
+             waves_22k = waves
+             wave_lengths_22k = wave_lengths
+-        se_batch = self.tone_color_converter.extract_se(waves_22k, wave_lengths_22k)
++        _cd = self.tone_color_converter.device; waves_22k_c, wave_lengths_22k_c = waves_22k.to(_cd), wave_lengths_22k.to(_cd)
++        se_batch = self.tone_color_converter.extract_se(waves_22k_c, wave_lengths_22k_c)
+ 
+         ref_se_idx = torch.randint(0, len(self.se_db), (B,))
+-        ref_se = self.se_db[ref_se_idx].to(self.device)
++        ref_se = self.se_db[ref_se_idx].to(_cd)
+ 
+         # convert
+         converted_waves_22k = self.tone_color_converter.convert(
+-            waves_22k, wave_lengths_22k, se_batch, ref_se
+-        ).squeeze(1)
++            waves_22k_c, wave_lengths_22k_c, se_batch, ref_se
++        ).squeeze(1).to(self.device)
+ 
+         if self.sr != 22050:
+-            converted_waves = torchaudio.functional.resample(converted_waves_22k, 22050, self.sr)
++            converted_waves = _rs_cpu(converted_waves_22k, 22050, self.sr)
+         else:
+             converted_waves = converted_waves_22k
+ 
+-        waves_16k = torchaudio.functional.resample(waves, self.sr, 16000)
++        waves_16k = _rs_cpu(waves, self.sr, 16000)
+         wave_lengths_16k = (wave_lengths.float() * 16000 / self.sr).long()
+-        converted_waves_16k = torchaudio.functional.resample(converted_waves, self.sr, 16000)
++        converted_waves_16k = _rs_cpu(converted_waves, self.sr, 16000)
+ 
+         # extract S_alt (perturbed speech tokens)
+         S_ori = self.semantic_fn(waves_16k)
+@@ -430,7 +438,9 @@ if __name__ == '__main__':
+     parser.add_argument('--num-workers', type=int, default=0)
+     parser.add_argument("--gpu", type=int, help="Which GPU id to use", default=0)
+     args = parser.parse_args()
+-    if torch.backends.mps.is_available():
++    if os.environ.get("SEEDVC_DEVICE"):          # song-studio patch (Apple Silicon): MPS backward hits a view/stride bug -> train on CPU
++        args.device = os.environ["SEEDVC_DEVICE"]
++    elif torch.backends.mps.is_available():
+         args.device = "mps"
+     else:
+         args.device = f"cuda:{args.gpu}" if args.gpu else "cuda:0"

@@ -1,0 +1,46 @@
+{
+ "title": "Paper Boats",
+ "bpm": 96,
+ "time_signature": "4/4",
+ "key": "D major",
+ "style": {
+  "caption": "indie rock, warm clean electric guitar arpeggios, fuzzy distorted guitar wall in the chorus, punchy live drums, melodic picked bass, soft piano, string pad, male vocal, heartfelt, nostalgic",
+  "exclude": "choir, autotune, edm",
+  "vocal": {"gender": "male", "range": ["A3", "A4"], "accent": "standard American"}
+ },
+ "parts": [
+  {"name": "Lead Vocal", "role": "lead_vocal", "why": "Centre. Close and plain in the verse, long held notes in the chorus so the voice rides over the guitars."},
+  {"name": "Clean Guitar", "role": "clean_guitar", "pan": -0.4, "why": "Carries the verse alone; stays under the chorus to keep the chord colour audible."},
+  {"name": "Distorted Guitar", "role": "dist_guitar", "double": true, "why": "Only in the chorus: the quiet-loud jump. Doubled hard left and right."},
+  {"name": "Bass", "role": "bass", "why": "Roots in the verse, driving eighths in the chorus."},
+  {"name": "Drums", "role": "drums", "why": "Cross-stick verse, full groove chorus, a fill into every new section."},
+  {"name": "Piano", "role": "keys", "pan": -0.15, "why": "Soft pads in the quiet places only."},
+  {"name": "Strings", "role": "strings", "pan": 0.2, "why": "Chorus pad and a swell in the outro."}
+ ],
+ "sections": [
+  {"name": "Intro", "bars": 2, "chords": "D | Bm", "energy": 0.3, "role": "intro",
+   "play": {"Clean Guitar": "slow_arpeggio", "Drums": "hats", "Piano": "pad"}},
+  {"name": "Verse 1", "bars": 8, "chords": "D | A | Bm | G | D | A | G | A", "energy": 0.45, "role": "verse",
+   "melody": [
+    "@-0.5 i:A3:0.5 FOLD:D4:1.5 the:D4:0.5 MORN-:F#4:1.5 ing:E4:0.5 IN-:D4:1.5 to:E4:0.5 BOATS:A4:1.5",
+    "@7.5 and:A3:0.5 SET:B3:1.5 them:B3:0.5 DOWN:D4:1.5 where:C#4:0.5 GUT-:B3:1.5 ters:A3:0.5 RUN:D4:1.5",
+    "@15.5 they:A3:0.5 CAR-:D4:1.5 ry:E4:0.5 NOTH-:F#4:1.5 ing:E4:0.5 MUCH:E4:1.5 at:D4:0.5 ALL:A4:1.5",
+    "@23.5 a:A3:0.5 GRO-:B3:1 cer-:A3:0.5 y:A3:0.5 LIST:D4:1.5 a:C#4:0.5 TICK-:E4:1.5 et:D4:0.5 STUB:C#4:1"
+   ],
+   "play": {"Clean Guitar": "arpeggio", "Bass": "roots", "Drums": "rim", "Piano": {"style": "pad", "vel": 44}}},
+  {"name": "Chorus", "bars": 8, "chords": "G | D | A | Bm | G | D | A | D", "energy": 0.9, "role": "chorus",
+   "melody": [
+    "@-1 so:B3:1 LET:D4:1.5 them:E4:0.5 GO:G4:2 let:F#4:1 them:E4:1 GO:F#4:2",
+    "@8 DOWN:E4:1 to:C#4:0.5 the:D4:0.5 RIV-:E4:1.5 er:D4:0.5 DOWN:F#4:1.5 be-:E4:0.5 LOW:D4:1.5",
+    "@15.5 i:D4:0.5 NEV-:G4:1.5 er:F#4:0.5 NEED-:E4:1.5 ed:D4:0.5 them:D4:1 to:E4:1 STAY:F#4:2",
+    "@24 JUST:E4:1 to:E4:1 KNOW:A4:1.5 they:G4:0.5 GOT:F#4:1 a-:E4:1 WAY:D4:2"
+   ],
+   "harmony": true,
+   "play": {"Clean Guitar": {"style": "strum", "vel": 56}, "Distorted Guitar": "wall", "Bass": "eighths",
+            "Drums": {"style": "groove", "crash_every": 4}, "Strings": "pad"}},
+  {"name": "Outro", "bars": 2, "chords": "G | D", "energy": 0.25, "role": "outro",
+   "play": {"Clean Guitar": "slow_arpeggio", "Bass": "hold", "Strings": "swell", "Drums": {"style": "none", "crash_first": true}}}
+ ],
+ "harmony_vocal": {"above_semitones": [3, 5]},
+ "atmosphere": {"sections": ["Intro", "Outro"], "level_db": -40}
+}

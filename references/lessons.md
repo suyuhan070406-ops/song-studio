@@ -1,0 +1,58 @@
+# Working lessons (process, not music)
+
+Things that cost hours, or the whole result, when making songs end to end with a person.
+
+## Machine time
+
+- **The Mac sleeps and long jobs stop silently.** A voice conversion once paused for 7 hours overnight. Run
+  every long command under `caffeinate -i -s`. Scripts that wait for one another should caffeinate too.
+- **Chain long jobs.** Write a small shell script that waits for job A, then runs B, C, D, and logs each step
+  with the time. Start it in the background and report when it finishes. Don't make the person wait for
+  each step.
+- **Know the slow steps:**
+  - a voice conversion takes about 30 s per second of audio;
+  - band renders take a few minutes per chunk and seed;
+  - Whisper checks take about a minute per mix;
+  - everything else takes seconds.
+- **Resumable scripts.** Re-running a stage skips what exists, so a crash or a usage limit costs one step,
+  not the night.
+
+## Agents and usage limits
+
+- Large fan-outs of parallel agents can exhaust an account's usage limit. When the limit hits, every agent
+  stops and all unsaved work is lost: one 8-agent build once spent millions of tokens re-reading a project
+  and wrote nothing.
+- So:
+  - use 2–4 agents with exact, short file lists;
+  - have each write its files as it goes;
+  - keep the critical path in the main loop;
+  - tell the person the rough cost before a big fan-out.
+
+## Versions and files
+
+- **One folder per version.** Never overwrite a delivered version. The person may prefer the older one, and
+  comparisons need it.
+- **Copies, never hard links.** A hard-linked "backup" changes silently when the original is edited.
+- **Keep a backup of every script before changing it** (`.before-vN`), and keep them out of deliverables.
+- **A log** (`<work>/log.md`): the brief, each decision with its numbers, each request in the person's own
+  words. A later session, or another assistant, can continue from it.
+- **Handoffs:** when the person may continue with another tool, keep a self-contained handoff folder that is
+  updated automatically after every change. It holds a readme first, then the current best version, the
+  lyrics and chords, the singing material, the project and stems, and the rig.
+
+## Talking with the person
+
+- **Say plainly that you cannot hear.** Every report gives measured numbers with their noise, what got worse,
+  and the one to three things they should listen for, with an A/B excerpt.
+- **Translate their words into knobs:**
+  - "blurred" turned out to mean octaves fighting in late sections;
+  - "AI voice" turned out to mean template vibrato and boxy tone;
+  - "doesn't explode" turned out to mean the master flattening the arc.
+  Write each one down in the log.
+- **Respect decisions.** Once they say "keep the lyrics", stop proposing lyric changes.
+- **Keep the instrumental a first-class deliverable.** People often sing over it themselves, or take it to
+  another tool.
+- **Their language for conversation, English (or the song's language) for the lyrics.** Explain theory in
+  their terms when asked; many people want every chord and the reasoning for it.
+- **Be honest about level.** "A polished demo, not yet an independent release: the vocal performance is the
+  gap" is more useful than praise.

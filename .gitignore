@@ -1,0 +1,21 @@
+# audio and work folders never go in the repo (songs live in their own work folders)
+*.wav
+*.mp3
+*.flac
+*.aiff
+*.m4a
+*.mov
+*.mp4
+*.pth
+*.pt
+*.ckpt
+*.sf2
+*.dawproject
+__pycache__/
+*.pyc
+.DS_Store
+*.orig
+*.bak
+*.bak-*
+/work/
+/song-studio-workspace/

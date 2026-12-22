@@ -1,0 +1,126 @@
+{
+ "_about": "The mixing desk. master_band.py copies this file to <work>/rig.json the first time; edit that copy and re-run. Stem tables are keyed by stem name (\"02 Distorted Guitars\"), bare name (\"Distorted Guitars\") or \"role:<role>\"; the first match wins. Pedals, carves and rides switch on per section with \"when\" rules (role / energy / position), never by section name, so this file fits any song. Every knob: references/rig.md.",
+ "gains_db": {},
+ "pedals": {
+  "role:clean_guitar": [
+   {"type": "chorus", "rate_hz": 0.6, "depth": 0.3, "delay_ms": 7, "mix": 0.35,
+    "_why": "Melts clean arpeggios a little: a dreamy clean tone."},
+   {"type": "delay", "note": "1/8.", "feedback": 0.25, "mix": 0.12, "when": {"energy_max": 0.6},
+    "_why": "Dotted-eighth echo in the quiet sections only; off in the loud ones, where it smears into the guitar wall."},
+   {"type": "reverb", "room": 0.45, "damping": 0.55, "mix": 0.18, "predelay_ms": 15,
+    "_why": "Plate-like room; the 15 ms pre-delay keeps each pick attack clear."}
+  ],
+  "role:acoustic_guitar": [
+   {"type": "reverb", "room": 0.4, "damping": 0.6, "mix": 0.12, "predelay_ms": 15}
+  ],
+  "role:dist_guitar": [
+   {"type": "fuzz", "drive_db": 10, "mix": 0.3, "tone_hz": 4500, "mid_hz": 700, "mid_db": -1.5,
+    "when": {"energy_min": 0.85, "from_frac": 0.5},
+    "_why": "A second fuzz stepped on only in the late, loudest sections: a thicker wall with more sustain. Only a slight mid scoop; a deep scoop pushes the guitars behind the mix."}
+  ],
+  "role:bass": [
+   {"type": "overdrive", "drive_db": 6, "mix": 0.25, "tone_hz": 3000, "when": {"energy_min": 0.7},
+    "_why": "Parallel grit in the loud sections, so the bass line is heard on small speakers and earbuds, not only felt as low end."}
+  ],
+  "role:drums": [
+   {"type": "transient", "attack_db": 2.5, "sustain_db": -1.0,
+    "_why": "Snappier hits, shorter ring: the drums jump out of a dense band instead of blurring into it."},
+   {"type": "reverb", "room": 0.3, "damping": 0.6, "mix": 0.07, "predelay_ms": 10, "hp_hz": 300,
+    "_why": "A little room, like a real kit in a real room; nothing under 300 Hz goes into it, so the kick stays tight."}
+  ],
+  "role:keys": [
+   {"type": "reverb", "room": 0.5, "damping": 0.5, "mix": 0.15, "predelay_ms": 20}
+  ],
+  "role:pad": [
+   {"type": "reverb", "room": 0.7, "damping": 0.45, "mix": 0.2, "predelay_ms": 20}
+  ],
+  "role:lead": [
+   {"type": "reverb", "room": 0.55, "damping": 0.45, "mix": 0.16, "predelay_ms": 25,
+    "_why": "A horn or lead line in a room with some air."},
+   {"type": "delay", "note": "1/4", "feedback": 0.2, "mix": 0.07, "when": {"roles": ["solo"]},
+    "_why": "A quarter-note echo under the solo only: long notes join up."}
+  ],
+  "role:strings": [
+   {"type": "reverb", "room": 0.5, "damping": 0.5, "mix": 0.1, "predelay_ms": 25},
+   {"type": "reverb", "room": 0.75, "damping": 0.4, "mix": 0.2, "predelay_ms": 25, "width": 1.0,
+    "when": {"roles": ["coda", "outro"]},
+    "_why": "A big hall only at the end, for a wide-open ending. Earlier the strings stay drier so they do not fight the guitars for room."}
+  ]
+ },
+ "eq": {
+  "role:clean_guitar": [{"type": "hpf", "hz": 140}, {"type": "peak", "hz": 300, "db": -2.0, "q": 1.0}],
+  "role:acoustic_guitar": [{"type": "hpf", "hz": 90}, {"type": "peak", "hz": 250, "db": -2.0, "q": 1.0}],
+  "role:dist_guitar": [{"type": "hpf", "hz": 90}, {"type": "peak", "hz": 420, "db": -3.0, "q": 0.9},
+                       {"type": "peak", "hz": 2000, "db": -2.5, "q": 0.9}],
+  "role:keys": [{"type": "hpf", "hz": 100}, {"type": "peak", "hz": 350, "db": -1.5, "q": 1.0}],
+  "role:pad": [{"type": "hpf", "hz": 120}, {"type": "peak", "hz": 350, "db": -1.5, "q": 1.0}],
+  "role:bass": [{"type": "hpf", "hz": 35}, {"type": "peak", "hz": 250, "db": -2.5, "q": 1.0},
+                {"type": "peak", "hz": 900, "db": 2.0, "q": 1.2}],
+  "role:drums": [{"type": "peak", "hz": 450, "db": -2.0, "q": 1.0}, {"type": "peak", "hz": 4500, "db": 2.0, "q": 0.8}],
+  "role:lead": [{"type": "hpf", "hz": 180}],
+  "role:strings": [{"type": "hpf", "hz": 55}, {"type": "peak", "hz": 350, "db": -1.5, "q": 1.0}],
+  "role:atmosphere": [{"type": "hpf", "hz": 150}],
+  "_why": "Clarity EQ: each stem gives up the range it does not need, so the others are heard. Distorted guitars own the 250 Hz-2 kHz range in a loud chorus and mask the snare body, the clean guitar and the bass growl."
+ },
+ "width_db": {"role:dist_guitar": 4.0,
+  "_why": "Side boost above 250 Hz: double-tracked guitars pushed out to the sides, the centre left for drums, bass and the voice."},
+ "drums": {
+  "comp_threshold_db": -22, "comp_ratio": 4, "comp_attack_ms": 15, "comp_release_ms": 90,
+  "peak_shave_db": 6.0, "extra_shave_db": 2.0, "extra_shave_when": {"energy_min": 0.8},
+  "_why": "A 15 ms attack lets each hit through the compressor (2 ms flattens it). The peaks are shaved on the drum stem itself, with a fast release, so the master limiter does not duck the whole band on every hit; the loudest sections get 2 dB more shave because the carve lifts the drums there."
+ },
+ "duck_on_drum_hits": {"stems": ["role:dist_guitar"], "db": 3.0, "band_hz": [800, 5000],
+  "_why": "On each drum hit the guitar wall dips in 800 Hz-5 kHz for about 80 ms, so the snare crack comes through the wall instead of being buried in it."},
+ "carve": [
+  {"stem": "role:dist_guitar", "band_hz": [1200, 3500], "db": -3.0, "when": {"energy_min": 0.7}, "if_playing": "role:strings",
+   "scale_by_energy": true,
+   "_why": "Where the strings play over the guitar wall, the wall gives the strings' melody range to them. Grows with energy: the later, denser sections need more."},
+  {"stem": "role:strings", "band_hz": [80, 400], "db": -2.5, "when": {"energy_min": 0.7}, "if_playing": "role:dist_guitar",
+   "scale_by_energy": true,
+   "_why": "...and the strings give their low body to the guitars and the bass."},
+  {"stem": "role:strings", "band_hz": [400, 900], "db": -2.5, "when": {"energy_min": 0.9}, "if_playing": "role:dist_guitar"},
+  {"stem": "role:drums", "band_hz": null, "db": 2.0, "when": {"energy_min": 0.8, "from_frac": 0.5},
+   "_why": "The drums' lead over the band on each hit shrinks as the arrangement thickens; in the late loud sections the drums come up (the peaks stay shaved)."},
+  {"stem": "role:lead", "band_hz": [250, 700], "db": -3.0, "when": {"roles": ["solo"]},
+   "_why": "A solo instrument loses its low-mid boom while it is the centre of attention."}
+ ],
+ "arc": {"reference": "demo", "max_db": 6.0, "max_db_loudest": 8.0, "lu_per_energy": 12.0,
+  "_why": "One fader for the whole band per section, toward the loudness arc the arrangement was written with (the demo, or the section energies). AI performances flatten the arc. Measured against the median section, never one section: one unusually loud section would throw every other section off."},
+ "tone": {"ride": true, "strength": 0.5, "max_db": 3.0, "tilt_db": {"low": 0.0, "lowmid": -1.0, "presence": 1.0},
+  "_why": "A generated take changes colour by section (one chorus darker, another brighter), so one master EQ cannot suit all of them. Per section, three bands are pulled toward the song's median balance, plus a small global tilt."},
+ "section_rides": {
+  "role:drums": [{"when": {"energy_max": 0.5}, "db": -2.0,
+                  "_why": "Generated drummers play quiet sections too loud (louder than the guitar carrying the verse); pull them down where the arrangement is quiet."}]
+ },
+ "automation": {},
+ "score_layers": {},
+ "master": {
+  "hpf_hz": 28, "low_shelf_db": -0.5, "presence_db": 0.5, "air_db": 1.5,
+  "glue_threshold_db": -14, "glue_ratio": 1.5, "glue_attack_ms": 30, "glue_release_ms": 250,
+  "lufs": -14, "true_peak": -1.0, "end_fade_s": 2.0,
+  "tone_ref": null, "tone_match_strength": 1.0, "tone_ref_max_db": 9.0,
+  "_why": "A gentle glue (threshold -14 dB, 1.5:1) only touches the loudest moments; a lower threshold (-20 dB, 1.8:1) compresses almost the whole song and can take a third or more off the written verse-to-chorus jump. -15 LUFS keeps more soft-loud contrast than -14 (and the limiter works less); streaming services turn louder masters down anyway."
+ },
+ "vocal": {
+  "vox_db": 0.0,
+  "hpf_hz": 90, "box_hz": 300, "box_db": -2.0,
+  "lowmid_hz": 450, "lowmid_db": 0.0,
+  "presence_db": 2.0,
+  "shelf5k_db": 0.0, "air_shelf_db": 1.5,
+  "air": 0.0,
+  "deess": {"band_hz": [5000, 9000], "threshold_db": -30, "ratio": 4},
+  "comp1": {"threshold_db": -24, "ratio": 3, "attack_ms": 5, "release_ms": 80},
+  "comp2": {"threshold_db": -18, "ratio": 2, "attack_ms": 30, "release_ms": 250},
+  "level": {"by_energy": [[0.0, 3.0], [0.5, 2.0], [1.0, 1.5]], "by_role": {}, "by_name": {},
+            "_why": "Vocal loudness minus band loudness (dB) per section, where the voice sings. With loud choruses at 0 dB many words get lost in the full mix that are clear in the voice alone; +1.5 keeps them."},
+  "leveller": {"window_ms": 400, "strength": 0.5, "max_db": 4.0},
+  "reverb": {"send_db": -16, "predelay_ms": 30, "room": 0.55, "damping": 0.55, "hp_hz": 200, "lp_hz": 7000},
+  "echo": {"note": "1/8", "feedback": 0.25, "send_db": -21, "hp_hz": 300, "lp_hz": 5000},
+  "harmony_db": -6.0, "harmony_pan": 0.3,
+  "band_duck": {"db": 3.5, "band_hz": [1500, 4000],
+                "roles": ["clean_guitar", "acoustic_guitar", "dist_guitar", "keys", "pad", "strings", "lead"],
+                "_why": "Room for the words: while the voice sings, the mid-range instruments dip in 1.5-4 kHz; they come back between phrases."},
+  "climax": {"on": true, "margin_db": 1.0, "max_lift_db": 4.0,
+             "_why": "Adding a voice makes the sung sections louder; after loudness normalisation an instrumental climax then drops below the sung choruses. The band is lifted from the loudest written section on until it is the loudest again, by the margin it had in the instrumental (at most margin_db)."}
+ }
+}
