@@ -298,7 +298,7 @@ Two measured lessons:
 | `leveller` | 400 ms, strength 0.5, +-4 dB | evens out loud and soft phrases | more phrasing left |
 | `reverb` | plate, 90 ms pre-delay, send -21 dB | further away, bigger | drier, closer |
 | `echo` | `1/8`, feedback 0.25, send -26 dB | more repeats, more space | |
-| `harmony_db` / `harmony_pan` | -6 / 0.3 | harmony louder / wider | |
+| `harmony_db` / `harmony_pan` | -6 / 0.3 | harmony louder / wider | measured where both sing, so the level of the harmony file itself doesn't matter |
 | `doubles.levels` (only with `--doubles`) | last chorus -9 dB, other choruses -11 dB, elsewhere none | fuller, wider choruses | a plain single voice. A list of `{"when", "db"}`: the first rule that fits a section counts; each of the two sits this far under the lead |
 | `doubles.pan` / `doubles.lowpass_hz` | 0.7 / 5000 | wider / brighter: more shimmer, more double "s" | narrower / darker |
 | `throws` | `[]` | words sent into a longer echo: `"7"` = the last word of lyric line 7, `"7:stay"`, or `[t0, t1]` in s | |

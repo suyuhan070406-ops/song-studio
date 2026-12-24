@@ -21,7 +21,8 @@ Then:
   - level per section, relative to the band where the voice sings (louder over quiet sections, about
     +1.5 dB over loud ones: at 0 dB a loud chorus swallows the words), plus a phrase leveller (400 ms
     loudness pulled halfway toward the section median, at most +-4 dB)
-  - the harmony gets the same level moves, harmony_db under the lead, panned a little off centre
+  - the harmony gets the same level moves, harmony_db under the lead where both sing (measured: the files' own levels don't
+    matter, a lead that was re-written 3 dB quieter used to leave the harmony 3 dB too loud), panned a little off centre
   - doubles (rig "vocal" -> "doubles"): two more takes of the lead, one far left and one far right, dark, each brought to
     the lead's level inside a section and then the section's dB under it (default: 11 dB in the choruses, 9 in the
     last one, none elsewhere). They must be other takes of the same line: a copy of the lead, however delayed or
@@ -254,9 +255,11 @@ def main():
         m = a_ if a_ == 0 else b_ if b_ == N else a_ + int(q[g] + q[g + 1]) // 2      # the middle of the longest silence
         gain_db[a_:m] = gain_db[a_ - 1] if a_ else 0.0; gain_db[m:b_] = gain_db[b_] if b_ < N else 0.0
     gain_db = uniform_filter1d(gain_db, int(.5 * SR))
+    if hv is not None:                               # harmony_db means "under the lead", whatever level the two files were written at
+        h = hv.mean(1); on = M.env_follow(h, SR, .01, .3) > 10 ** (-35 / 20) * (np.abs(h).max() + 1e-9); r_ = lambda z: float(np.sqrt(np.mean(np.square(z[on])) + 1e-12))
+        h_trim = float(np.clip(20 * np.log10(r_(v.mean(1)) / r_(h)), -18, 18)) if on.sum() > SR // 2 else 0.0
+        hv = pan(h * (10 ** ((gain_db + h_trim + float(V.get("harmony_db", -6))) / 20)).astype(np.float32), float(V.get("harmony_pan", 0.3)))
     v = (v * (10 ** (gain_db / 20)).astype(np.float32)[:, None]).astype(np.float32)
-    if hv is not None:
-        hv = pan(hv.mean(1) * (10 ** ((gain_db + float(V.get("harmony_db", -6))) / 20)).astype(np.float32), float(V.get("harmony_pan", 0.3)))
     # ---- in front of the band: a rider lifts the words the band covers (1-4 kHz), then the last de-esser
     front_rep = {}; rg = 0.0
     if FR.get("rider_db"):
