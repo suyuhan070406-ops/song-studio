@@ -72,6 +72,25 @@ The rule of thumb: in each section, give each octave band one owner.
 - A solo built from motifs.
 - Over a rock groove, a modal solo works best on a static or slowly moving harmony.
 
+## When the band is finished and the song still sounds the same twice
+
+"Add an instrument, change an effect" is a request for contrast, not for more. The order that worked:
+1. **Chart it first.** Per four bars: which parts sound, how loud, which bands are empty, how wide. Usual finds: verse 2 is verse 1,
+   chorus 2 is chorus 1, the solo has nobody under it, a written bass line that the band never played.
+2. **Ask from three sides, then cut.** Three independent arrangers (or three passes with different hats: the era's producer, the
+   texture person, the jazz or chamber arranger), four to seven ideas each with exact notes; then one critic who merges and throws out more than
+   half. Rule: at most two new things per section.
+3. **One signature.** A four-note cell on one sound that nothing else uses, that changes with the harmony (one note a half step lower on
+   the chord from outside the key) and comes back in the first and last bars. Say it rarely: nine times was too many in review.
+4. **Moves that cost no notes** are often the strongest: one long flanger sweep over a building section (`jet` pedal), one beat of silence before
+   the last chorus, a held note that stays while the chords move, a chord printed through its reverb and turned round before an entry.
+5. **Protect the favourite passage.** A new line under the owner's favourite moment must stay under it in the band where that instrument
+   sings (compare 0.8-2 kHz, not the overall level). A part can be 8 dB down on paper and still take that instrument's place.
+6. Every new part is its own stem with its own switch, so any of them can be taken out in a minute.
+
+Part checks that caught real faults: a part that pans somewhere else than the instrument it continues; one of two doubled guitars 25 ms
+early; a pure tone held for 20 s (give it overtones and a swell); a tuned percussion note against strings that sit 15 cents high.
+
 ## Arranging for a generator
 
 The AI band covers the demo, so the demo must already sound like the arrangement:

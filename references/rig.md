@@ -240,6 +240,9 @@ What a real band does, drawn as automation:
 - a long build: everyone a step louder every 8 bars, full at the climax, then all stop but one instrument
   (`"*"`: `-4` -> `-2.5` -> `-1` -> `0`, then `-3.5`)
 - a fill that pushes into the chorus: bring the drums back to 0 on the last bar before it
+- **the stop:** the whole band silent for the last beat before the biggest section, only the held word left
+  (4/4, beat 4 of bar 40: `"*": [[40.73, 0], [40.75, -70], [40.985, -70], [41, 0]]`). On one song it raised the step into the last
+  chorus by about 1 dB on paper and far more in effect. Let the last word be clean, it stands naked; add no riser or fill
 
 ## `score_layers`
 

@@ -17,6 +17,9 @@ Pedal types (every parameter optional; defaults in brackets). Knob-by-knob notes
   reverb      room [0.5], damping [0.5], mix [0.2] (send level), predelay_ms [20], width [1.0], hp_hz [200]
   delay       note ("1/4", "1/8", "1/4.", "1/8.", "1/8t") or seconds [1/8], feedback [0.25], mix [0.15],
               hp_hz [300], lp_hz [5000]
+  jet         ONE long flanger sweep over the whole stretch where the pedal is on, instead of a repeating wobble: from_ms [8],
+              to_ms [0.3] (a falling delay climbs), mix [0.7], feedback [0.4], above_hz [300] (the low end stays firm),
+              spread [1.15] (right channel's delay against the left). Use it with "sections", for a passage that builds
   transient   attack_db [3] (+ = more snap on each hit), sustain_db [0] (- = shorter ring)
   width       db [2]: side boost above 250 Hz (the low end stays mono)
   eq          points: [{"type": hpf|lpf|peak|lowshelf|highshelf, "hz", "db", "q"}]
@@ -112,6 +115,25 @@ def one(x, sr, p, note_s=None):
     raise ValueError(f"unknown pedal type {t!r}")
 
 
+def jet(x, sr, p, w=None):
+    """a second copy of the part whose delay falls (or grows) once, exponentially, from the first to the last moment the
+    pedal is on (w = its footswitch curve): the comb climbs through the sound for as long as the section lasts. Matched in
+    loudness every 0.2 s, so the colour moves and the level does not."""
+    from scipy.ndimage import uniform_filter1d
+    from scipy.signal import butter, sosfiltfilt
+    n = len(x); on = np.flatnonzero(np.asarray(w[:n]) > .01) if w is not None else np.arange(n)
+    if len(on) < sr // 2: return x
+    a, b = int(on[0]), int(on[-1]) + 1; z = x[a:b].astype(np.float64); m = b - a; t = np.arange(m)
+    hi = sosfiltfilt(butter(2, float(p.get("above_hz", 300)), "highpass", fs=sr, output="sos"), z, axis=0)
+    d = np.exp(np.linspace(np.log(float(p.get("from_ms", 8))), np.log(max(.05, float(p.get("to_ms", .3)))), m)) * sr / 1000
+    fb = min(.7, float(p.get("feedback", .4))); y = z.copy()
+    for c, k in zip(range(x.shape[1]), (1.0, float(p.get("spread", 1.15)))):
+        at = lambda q: np.interp(t - q, t, hi[:, c])
+        y[:, c] += float(p.get("mix", .7)) * (at(d * k) + fb * at(2 * d * k) + fb ** 2 * at(3 * d * k))
+    e = lambda q: np.sqrt(uniform_filter1d(np.mean(q ** 2, 1), sr // 5) + 1e-12)
+    out = x.copy(); out[a:b] = (y * (e(z) / e(y))[:, None]).astype(np.float32); return out
+
+
 def chain(x, sr, pedals, gate=None, note_s=None):
     """apply an ordered pedal chain; loudness-matched to the input unless the chain has a "gain" pedal.
     gate(pedal) -> per-sample 0..1 curve or None (None = always on): where a pedal is footswitched."""
@@ -119,8 +141,8 @@ def chain(x, sr, pedals, gate=None, note_s=None):
     if not pedals: return x
     y = x
     for p in pedals:
-        z = one(y, sr, p, note_s)
         w = gate(p) if gate else None
+        z = jet(y, sr, p, w) if p["type"] == "jet" else one(y, sr, p, note_s)
         if w is not None:
             w = np.asarray(w[:len(z)], np.float32)[:, None]
             z = y + (z - y) * w

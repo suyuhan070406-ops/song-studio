@@ -39,6 +39,16 @@ foreign even when every note is in key. arrange.py checks every line; write the 
 6. **Function words are short and low.** Articles, prepositions and pronouns take short notes, usually in
    passing.
 
+### A second look at finished lyrics
+
+When the song is recorded and the words may still change, touch few lines and keep the note count:
+- **Sing the last note of every line in your head.** A weak last syllable ("memo-RY") on the longest note of the song is a fault that nobody
+  names, they only find the line awkward. Put a stressed word with an open or round vowel there.
+- **Check the facts.** A line that states a number will be looked up by somebody.
+- **Stock images and famous titles** slip in while drafting. Replace them with something from the song's own world: a place from verse 1 that
+  returns in verse 2 is worth more than any new image.
+- Changed words need new takes only for those lines, but **the harmony and the doubles sing them too**.
+
 ## Melody
 
 - **Range:** the verse sits low and narrow, the chorus higher. The highest note of the song belongs in the

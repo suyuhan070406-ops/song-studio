@@ -190,6 +190,10 @@ already on the score, so expect it to change little.
 followed at Rubber Band's 21 ms update rate. If the vibrato is too deep, loosen the curve before the conversion
 (`--loose`), or make a calmer guide and re-sing.
 
+**Before you call a short note flat, look at its curve.** A quick note sung with a slide from below spends half its length under the
+pitch, so its median reads a semitone low although the vowel arrives. Only a vowel that never arrives is wrong. If it is a passing
+note, bend that vowel alone (play it 3-5 % faster for its 100 ms and cross back in the closure of the next consonant).
+
 **Clicks.** Every finished vocal file is checked for lone clicks (a jump under 0.35 ms with nothing else around it: a
 splice, a converter's glitch). They are rebuilt from the 10 ms on either side, and the times are printed and written into
 the step's report. The burst of a "t" or a "k" is wider and stays.
@@ -244,6 +248,16 @@ A layer under the finished lead. The voice itself is not touched, so words, pitc
   second) makes it a second singer.
 - Best first: the person sings the line twice more; other sung takes, converted; the unused passes of one take
   (`convert_voice.py --doubles`: same timing as the lead, so use `--loose 1` with it).
+
+## Replacing single lines in a finished vocal
+
+New words or one bad line do not need a new vocal: sing and convert only those lines (whole phrases, with the neighbours as context),
+splice at the quietest point, and then check what usually goes wrong:
+- the new lead file has another overall level than the old one: bring it back to the old level before the mix, or every setting that was
+  balanced against it (harmony, doubles, sends) shifts;
+- weak pickups ("i", "and") come out of a conversion 10-20 dB down: raise them by hand to about 10 dB under the line, or take that word
+  from another pass;
+- the harmony and the doubles still sing the old words.
 
 ## In the mix
 

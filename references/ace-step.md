@@ -116,6 +116,8 @@ band.
 ## One written part, played alone by the AI
 
 A sampled part (piano, a guitar line, a solo) sounds like a sampler next to an AI band. The model can perform it:
+`scripts/band/perform_part.py <work> --track "Piano" --sounds "..."` (or `--part part.json` for a part that is not in the score)
+does steps 1-3; the tone and the level in step 3 are yours.
 1. Render only that part with the soundfont, with small human differences in timing and velocity, one bar of silence first.
 2. Cover it with a caption that says it is alone: "Solo acoustic piano, isolated track, no drums, no bass, no vocals: a real
    upright piano in a small dark room, close microphones ...". Noise 0.2-0.35, strength 1, 2-5 seeds, lyrics "[Instrumental]".
@@ -126,8 +128,8 @@ What came back on one song: a chordal piano part with 3-5 ms of timing spread an
 with all notes right (5 of 5 takes), a fast solo with 91 of 91 notes right (3 of 6 takes). The result is a clean separate track
 with no bleed, which stem separation never gives. Three limits:
 - **It loses low roots.** Some notes around D3 were 20-30 dB too quiet in every take, and a first check that only asked "is the note
-  there" missed it. Compare each note's level with the sampled source. Cure: keep the sampler below 200 Hz and the AI above;
-  nobody hears a sampler there.
+  there" missed it. Compare each note's level with the sampled source. Cure: keep the sampler below 200 Hz and the AI above
+  (`--low-hz 200`); nobody hears a sampler there.
 - **It is more correct and less free than a band performance.** A solo that the band had improvised around had more pitch
   movement and air than the clean one. Take over only the bars that fail (four bars of fast runs with 30 of 48 notes clear became 48 of
   48) and keep the rest, with the tone curve and the bar levels of the old stem.
