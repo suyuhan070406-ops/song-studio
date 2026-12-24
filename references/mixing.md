@@ -51,6 +51,32 @@ energy below 6.6 kHz, and 8–12 kHz 16 dB under 1–2 kHz. The master EQ then l
   limiter also worked less in the choruses: its 95th-percentile gain reduction fell from 1.9 to 1.5 dB.
 - That is why the default rig glue is gentle.
 
+### Sections without a voice sink in the vocal version
+
+- The master sets one loudness for the whole song. A loud lead raises every sung section, so the solo, the intro
+  and the interlude end up lower than in the instrumental version, sometimes quieter than a quiet verse.
+- Compare `sections_lufs` of the two versions. Lift the unsung sections in the **vocal version only**, with ramps
+  at the bar lines, until each sits where the written arc puts it.
+- **End every lift.** A lift drawn for a late climax and never switched off also raises the outro, and a voice
+  that is set relative to the band rises with it: the whispered last line comes out louder than the verses.
+- Raise the featured instrument more than its backing, and check its lead over the backing at 1–4 kHz.
+
+### A later chorus with less bass than the first
+
+- Generated bands do this: the last chorus is the loudest but has the thinnest low end. Compare 40–160 Hz against
+  the section's loudness, chorus by chorus, and against the demo, which is even.
+- First look for the missing bass: a separator can put it in another stem (a low sax or a pad). Move it back
+  before adding anything.
+- Then add the written bass line quietly under the real one, low-passed around 145 Hz, until the later choruses
+  match the demo's growth. More than that turns to mud.
+- **Fixes stack.** A repaired stem, a sampled layer and a fader ride were each right alone and too much together.
+  Measure 130–250 Hz again with everything in.
+
+### Is it a fault, or is it written that way?
+
+Before repairing a flat section or a missing build, measure the same thing in the demo. If the demo is just as
+flat, it is a choice in the score: offer the change as an option instead of calling it a defect.
+
 ### Arrange with the faders: automation
 
 `rig.json "automation"` holds fader points `[bar, dB]` per stem, or `"*"` for the whole band. It is applied
@@ -170,6 +196,11 @@ in one measured case), lower it to 8 dB under.
 - -14 LUFS is the safe default. -15 keeps more soft-loud contrast and plays about 1 dB quieter on Spotify than
   -14 masters, with no difference on Apple Music.
 - True peak at or below -1 dBTP.
+- **The limiter has to see the peaks between samples.** One that only reads the samples must run with a much lower
+  ceiling to pass -1 dBTP, and presses every loud section by that much more (2 dB or more on dense rock). The
+  master limiter here is true-peak aware; `limiter p95` in the loud sections should stay around 1 dB.
+- **Stems can peak above full scale** although the master does not, and a 24-bit file cuts those peaks off. The
+  mixers write such a stem as 32-bit float.
 - WAV 24-bit/48 kHz masters, and a 320 kbps MP3 for listening.
 - Peak-to-loudness ratio: rock masters around 9–12 dB are normal. 14+ dB is very dynamic, which is fine if
   chosen on purpose.

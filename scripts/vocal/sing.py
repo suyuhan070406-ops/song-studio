@@ -126,7 +126,7 @@ def main():
     ap.add_argument("work")
     ap.add_argument("--chunks", help="only render these chunks, e.g. A,C (default: all)")
     ap.add_argument("--seeds", default="2", help="how many seeds per chunk (a count up to 20), or a list (e.g. 11,12)")
-    ap.add_argument("--seed-base", type=int, default=3801, help="first seed when --seeds is a count")
+    ap.add_argument("--seed-base", type=int, default=1001, help="first seed when --seeds is a count")
     ap.add_argument("--guide-db", type=float, default=3.0, help="guide loudness relative to the band, dB")
     ap.add_argument("--noise", type=float, default=0.25, help="ACE-Step cover noise (0 = from noise, 1 = copy)")
     ap.add_argument("--steps", type=int, default=32)

@@ -197,12 +197,24 @@ def note_seconds(v, form: C.Form) -> float:
 
 
 # ------------------------------------------------------------------ DSP
-def limit(x: np.ndarray, ceil_db: float, sr: int = SR, look_ms: float = 5.0, release_ms: float = 150.0) -> np.ndarray:
+def true_peak_env(x: np.ndarray, sr: int = SR) -> np.ndarray:
+    """per sample: the highest level the wave reaches there or between it and its neighbours (4x oversampled)"""
+    import soxr
+    n = len(x); y = np.abs(soxr.resample(x, sr, sr * 4)).max(1)
+    y = np.pad(y, (0, max(0, 4 * n - len(y))))[:4 * n].reshape(n, 4).max(1)
+    side = np.pad(y, 1)
+    return np.maximum.reduce([y, side[:-2], side[2:], np.abs(x).max(1)])
+
+
+def limit(x: np.ndarray, ceil_db: float, sr: int = SR, look_ms: float = 5.0, release_ms: float = 150.0,
+          true_peak: bool = False) -> np.ndarray:
     """transparent look-ahead brickwall limiter: |x| never exceeds the ceiling; the attack is a look-ahead
-    ramp, the release a one-pole recovery"""
+    ramp, the release a one-pole recovery. true_peak=True (the master) also catches the peaks between samples:
+    a limiter blind to them has to run with a much lower ceiling to pass a dBTP limit, and presses the loud
+    sections by that much more."""
     from scipy.ndimage import minimum_filter1d, uniform_filter1d
     c = 10 ** (ceil_db / 20); L = max(2, int(look_ms * sr / 1000))
-    need = np.minimum(1.0, c / (np.abs(x).max(1) + 1e-12))
+    need = np.minimum(1.0, c / ((true_peak_env(x, sr) if true_peak else np.abs(x).max(1)) + 1e-12))
     g1 = minimum_filter1d(need, size=L, origin=-(L // 2))                       # min over [n, n+L)
     g2 = np.minimum(uniform_filter1d(g1, size=L, origin=(L - 1) // 2), need)    # mean over (n-L, n]
     B = 64; nb = len(g2) // B + 1
@@ -212,7 +224,10 @@ def limit(x: np.ndarray, ceil_db: float, sr: int = SR, look_ms: float = 5.0, rel
         cur = v if v < cur else v + (cur - v) * a
         r[i] = cur
     rs = np.interp(np.arange(len(g2)), np.arange(nb) * B + B / 2, r)
-    return (x * np.minimum(rs, g2)[:, None]).astype(np.float32)
+    g = np.minimum(rs, g2)
+    if true_peak:                                                               # no corners in the gain curve: they make new peaks
+        k = max(3, int(.002 * sr) | 1); g = np.minimum(uniform_filter1d(minimum_filter1d(g, size=k), size=k), 1.0)
+    return (x * g[:, None]).astype(np.float32)
 
 
 def env_follow(x: np.ndarray, sr: int, att_s: float, rel_s: float, block: int = 64) -> np.ndarray:
@@ -290,13 +305,13 @@ def master_chain(mix: np.ndarray, sr: int, m: dict, secs: list[dict]) -> tuple[n
     ])
     y = chain(mix.T.copy().astype(np.float32), sr).T
     y = y * 10 ** ((target - lufs(y, sr)) / 20)
-    ceil = ceil_tp - 0.3
+    ceil = ceil_tp - 0.05
     for _ in range(10):
-        z = limit(y, ceil, sr)
+        z = limit(y, ceil, sr, true_peak=True)
         L, tp = lufs(z, sr), C.true_peak_db(z, sr)
         if abs(L - target) < 0.15 and tp <= ceil_tp: break
         y = y * 10 ** ((target - L) / 20)
-        if tp > ceil_tp: ceil -= (tp - ceil_tp) + 0.05
+        if tp > ceil_tp: ceil -= (tp - ceil_tp) + 0.02
     Bk = int(.01 * sr); kk = len(z) // Bk
     r = lambda a: np.sqrt((a[:kk * Bk].reshape(kk, Bk, -1) ** 2).mean((1, 2)) + 1e-12)
     gr = 20 * np.log10(r(y) / r(z))

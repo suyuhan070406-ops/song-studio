@@ -25,7 +25,7 @@
     "@-0.5 i:A3:0.5 FOLD:D4:1.5 the:D4:0.5 MORN-:F#4:1.5 ing:E4:0.5 IN-:D4:1.5 to:E4:0.5 BOATS:A4:1.5",
     "@7.5 and:A3:0.5 SET:B3:1.5 them:B3:0.5 DOWN:D4:1.5 where:C#4:0.5 GUT-:B3:1.5 ters:A3:0.5 RUN:D4:1.5",
     "@15.5 they:A3:0.5 CAR-:D4:1.5 ry:E4:0.5 NOTH-:F#4:1.5 ing:E4:0.5 MUCH:E4:1.5 at:D4:0.5 ALL:A4:1.5",
-    "@23.5 a:A3:0.5 GRO-:B3:1 cer-:A3:0.5 y:A3:0.5 LIST:D4:1.5 a:C#4:0.5 TICK-:E4:1.5 et:D4:0.5 STUB:C#4:1"
+    "@23.5 a:A3:0.5 GRO-:C#4:1 cer-:B3:0.5 y:A3:0.5 LIST:D4:1.5 a:C#4:0.5 TICK-:E4:1.5 et:D4:0.5 STUB:C#4:1"
    ],
    "play": {"Clean Guitar": "arpeggio", "Bass": "roots", "Drums": "rim", "Piano": {"style": "pad", "vel": 44}}},
   {"name": "Chorus", "bars": 8, "chords": "G | D | A | Bm | G | D | A | D", "energy": 0.9, "role": "chorus",

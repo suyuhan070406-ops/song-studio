@@ -240,7 +240,7 @@ def main():
     C.write_audio(out / "mix (pre-master).wav", mix, SR, subtype="FLOAT")
     z, ms = M.master_chain(mix, SR, R.get("master", {}), secs)
     stem = M.master_name(title, a.name)
-    C.write_audio(out / f"{stem}.wav", z, SR)
+    C.write_audio(out / f"{stem}.wav", z, SR, "FLOAT" if float(np.abs(z).max()) > 0.999 else "PCM_24")   # a stem may peak above full scale although the master does not: float keeps it whole
     M.write_mp3(out / f"{stem}.mp3", z, SR, M.mp3_tags(spec, stem))
 
     # ---- report

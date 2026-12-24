@@ -30,6 +30,10 @@ Things that cost hours, or the whole result, when making songs end to end with a
 
 ## Testing a fix
 
+- **Then test the fixes together.** Fixes that passed alone can add up to a new fault, or cancel each other (a
+  word repair made on an old file brought its clicks back). Rebuild from one chain and run every check again.
+- **Let someone else try to refute the plan.** A second pass with the job of proving each finding wrong rejected
+  about a third of them here, including two that would have made the mix worse.
 - **Change one thing per test.** A dull band suggested two fixes: the full model, and a brighter demo. Testing
   them apart (2 seeds each, one chorus, loudness-matched) showed the model alone changed nothing and the demo
   did all of it. Testing them together would have credited the wrong one.

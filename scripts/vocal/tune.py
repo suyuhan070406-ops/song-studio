@@ -22,12 +22,14 @@ How it works
     |off| <= 100 c             strength x off (default 90%: in tune, still human)
     100 c < |off| <= max-cents the whole way (a wrong note), only if the note is held steadily
     beyond, or unsteady        left alone and listed under "check by ear"
-- The correction curve holds per note with 30 ms ramps (legato note changes glide from one correction to the
-  next), and is applied by Rubber Band (pedalboard.time_stretch with a time-varying pitch shift,
-  preserve_formants=True). Rubber Band changes the shift at most every 1024 samples (~21 ms).
-- Vibrato is left alone on purpose. Narrowing it through the same shifter was tried and made the pitch worse
-  (a 5 Hz wobble cannot be followed at a 21 ms update rate). If the vibrato is too deep, re-sing with a
-  calmer guide (scripts/vocal/guide.py) instead.
+- Every corrected note is shifted by one constant amount (Rubber Band, formants preserved) and spliced into
+  the original where the two waves line up; everything else is left as recorded. A single pass with a time-varying curve was used
+  before and left dozens of small clicks, one near most changes of the curve.
+- Vibrato is left alone on purpose. Narrowing it through the shifter was tried and made the pitch worse. If the
+  vibrato is too deep, re-sing with a calmer guide (scripts/vocal/guide.py) instead.
+- Folding octaves hides two real faults, so they are listed separately in the report: notes sung a whole octave
+  off ("octave_off") and written notes with no sound at all ("silent"). Fix those by taking the word from another
+  take, not with a pitch shifter.
 Why: an AI-sung or voice-converted lead lands most notes but leaves some 20-60 cents flat or sharp; those are
 what people hear as "out of tune", much more than vibrato.
 """
@@ -90,11 +92,12 @@ def analyse(f0: np.ndarray, notes, lag: float) -> list[dict]:
         mid = c[lo:hi + 1][f0[lo:hi + 1] > 0]
         if len(mid) < 4: mid = c[idx]
         off = float(np.median(mid) - 100 * m)
+        raw = off
         off = ((off + 600) % 1200) - 600                               # fold octaves
         iqr = float(np.subtract(*np.percentile(mid, [75, 25])))
         # vibrato depth: only the held middle of the note (transitions from the previous note would read as "wobble")
         vib = float(np.percentile(np.abs(mid - np.convolve(np.pad(mid, 18, mode="edge"), np.ones(37) / 37, "valid")), 90)) if len(mid) > 30 else 0.0
-        out.append({**rec, "v0": int(idx[0]), "v1": int(idx[-1]), "m0": int(lo), "m1": int(hi), "off_cents": round(off, 1), "iqr_cents": round(iqr, 1),
+        out.append({**rec, "v0": int(idx[0]), "v1": int(idx[-1]), "m0": int(lo), "m1": int(hi), "off_cents": round(off, 1), "octave_off": bool(abs(raw - off) > 600), "iqr_cents": round(iqr, 1),
                     "vibrato_cents": round(vib, 1), "status": "ok"})
     return out
 
@@ -110,37 +113,59 @@ def plan(rows, strength: float, keep: float, max_c: float) -> None:
         r["shift_cents"] = round(s, 1)
 
 
-def curve(n_frames: int, rows, ramp_ms=30.0) -> np.ndarray:
-    """per-frame shift in cents: held per note over its voiced span, raised-cosine ramps, glides between
-    adjacent notes"""
-    sh = np.zeros(n_frames)
-    w = np.zeros(n_frames)
-    r = max(1, int(ramp_ms / FP))
-    for row in rows:
-        if row.get("status") in ("too short / unvoiced",) or "v0" not in row: continue
-        a, b, s = row["v0"], row["v1"] + 1, row["shift_cents"]
-        lo, hi = max(0, a - r), min(n_frames, b + r)
-        env = np.ones(hi - lo)
-        k = a - lo
-        if k > 0: env[:k] = (1 - np.cos(np.linspace(0, np.pi, k))) / 2
-        k2 = hi - b
-        if k2 > 0: env[-k2:] = (1 + np.cos(np.linspace(0, np.pi, k2))) / 2
-        sh[lo:hi] += s * env; w[lo:hi] += env
-    return np.where(w > 1e-6, sh / np.maximum(w, 1e-6), 0.0)
-
-
-def apply(y: np.ndarray, sr: int, cents_per_frame: np.ndarray) -> np.ndarray:
+def apply(y: np.ndarray, sr: int, rows, fade_ms=24.0, slide_ms=5.0, context_s=0.35) -> np.ndarray:
+    """Shift every corrected note by ONE constant amount and splice it into the untouched recording.
+    Feeding Rubber Band one time-varying pitch curve instead leaves a small click at almost every change of the
+    curve. At each splice the incoming side slides by up to slide_ms to where its wave lines up best with the
+    outgoing side: a plain crossfade of two out-of-phase copies dips the level by 3-6 dB at many note edges."""
     from pedalboard import time_stretch
-    n = len(y)
-    t_frames = np.arange(len(cents_per_frame)) * FP / 1000
-    semis = np.interp(np.arange(n) / sr, t_frames, cents_per_frame / 100.0).astype(np.float64)
-    x = (y if y.ndim > 1 else y[:, None]).T.astype(np.float32).copy()
-    z = time_stretch(x, float(sr), stretch_factor=1.0, pitch_shift_in_semitones=semis, high_quality=True,
-                     transient_mode="smooth", preserve_formants=True).T
-    z = z[:n] if len(z) >= n else np.pad(z, ((0, n - len(z)), (0, 0)))
-    # keep the level of the original
-    g = np.sqrt(np.mean(y.astype(np.float64) ** 2) / (np.mean(z.astype(np.float64) ** 2) + 1e-20))
-    return (z * g).astype(np.float32)
+    x = (y if y.ndim > 1 else y[:, None]).astype(np.float32)
+    n = len(x); hop = FP * sr / 1000; F = int(fade_ms * sr / 2000); lag = int(slide_ms * sr / 1000); pad = int(context_s * sr)
+    segs, pos = [], 0
+    for row in sorted((r for r in rows if r.get("shift_cents") and "v0" in r), key=lambda r: r["v0"]):
+        a, b = max(int(row["v0"] * hop), pos), min(n, int((row["v1"] + 1) * hop))
+        if b - a < 4 * F: continue                                  # too short to splice cleanly
+        if 0 < a - pos < 4 * F: a = pos                             # no room for a splice in the gap: join the notes
+        if a > pos: segs.append((pos, a, None))
+        segs.append((a, b, float(row["shift_cents"]))); pos = b
+    if n - pos < 4 * F and segs: segs[-1] = (segs[-1][0], n, segs[-1][2])
+    elif pos < n: segs.append((pos, n, None))
+
+    def source(a, b, cents_):
+        if cents_ is None: return x, 0
+        c0, c1 = max(0, a - pad), min(n, b + pad)
+        z = time_stretch(x[c0:c1].T.copy(), float(sr), stretch_factor=1.0, pitch_shift_in_semitones=cents_ / 100.0, high_quality=True,
+                         transient_mode="smooth", preserve_formants=True).T
+        z = z[:c1 - c0] if len(z) >= c1 - c0 else np.pad(z, ((0, c1 - c0 - len(z)), (0, 0)))
+        g = np.sqrt(np.mean(x[a:b].astype(np.float64) ** 2) / (np.mean(z[a - c0:b - c0].astype(np.float64) ** 2) + 1e-20))
+        return z * np.float32(min(g, 2.0)), c0
+
+    out = np.zeros_like(x); tail = None
+    w = ((1 - np.cos(np.linspace(0, np.pi, 2 * F))) / 2).astype(np.float32)[:, None]
+    for a, b, cents_ in segs:
+        z, c0 = source(a, b, cents_)
+        get = lambda i, k, l: z[np.clip(np.arange(i, k) - c0 + l, 0, len(z) - 1)]
+        best_l, st = 0, a
+        if tail is not None:
+            t = tail.mean(1); best = -9.0
+            for l in range(-lag, lag + 1, 2):
+                u = get(a - F, a + F, l).mean(1)
+                v = float(np.dot(u, t) / np.sqrt(np.dot(u, u) * np.dot(t, t) + 1e-9)) - abs(l) * 1e-5
+                if v > best: best, best_l = v, l
+            out[a - F:a + F] = tail * (1 - w) + get(a - F, a + F, best_l) * w; st = a + F
+        end = b - F if b < n else n
+        out[st:end] = get(st, end, best_l)
+        tail = get(b - F, b + F, best_l) if b < n else None
+    return out if y.ndim > 1 else out[:, 0]
+
+
+def click_count(y: np.ndarray) -> int:
+    """sudden jumps that stand far above their surroundings (a digital click, not a consonant)"""
+    m = y.mean(1) if y.ndim > 1 else y
+    d = np.abs(np.diff(m, 2)); k = 192; n = len(d) // k
+    if n < 20: return 0
+    mx = d[:n * k].reshape(n, k).max(1); med = np.array([np.median(mx[max(0, i - 10):i + 10]) for i in range(n)])
+    return int(((mx > 8 * med) & (mx > 2e-3)).sum())
 
 
 def summary(rows) -> dict:
@@ -161,18 +186,19 @@ def tune_file(work: Path, lead: Path, out: Path | None, strength=0.9, keep=6.0, 
     rows = analyse(f0, notes, lag)
     plan(rows, strength, keep, max_c)
     rep = {"lead": str(lead), "lag_ms": round(lag * 1000, 1), "settings": {"strength": strength, "keep_cents": keep,
-           "max_cents": max_c}, "before": summary(rows)}
+           "max_cents": max_c}, "before": summary(rows), "clicks_before": click_count(y)}
     if not report_only:
-        cv = curve(len(f0), rows)
-        z = apply(y, sr, cv)
+        z = apply(y, sr, rows)
         C.write_audio(out, z, sr)
         rows2 = analyse(f0_track(z, sr), notes, lag)
         for r, r2 in zip(rows, rows2):
             if "off_cents" in r2: r["after_cents"] = r2["off_cents"]
         rep["after"] = summary([{**r2} for r2 in rows2])
-        rep["out"] = str(out)
+        rep["out"] = str(out); rep["clicks_after"] = click_count(z)
         rep["corrected_notes"] = sum(1 for r in rows if r.get("shift_cents"))
     rep["check_by_ear"] = [f"{r['t0']:.2f}s \"{r['syl']}\" {r.get('off_cents')} c" for r in rows if r["status"].startswith("check")]
+    rep["octave_off"] = [f"{r['t0']:.2f}s \"{r['syl']}\"" for r in rows if r.get("octave_off")]
+    rep["silent"] = [f"{r['t0']:.2f}s \"{r['syl']}\"" for r in rows if r["status"].startswith("too short")]
     rep["notes"] = rows
     return rep
 
@@ -196,8 +222,10 @@ def main():
     if "after" in rep:
         f = rep["after"]
         print(f"  after:  median {f['median_abs_cents']} c off, within 10/20/35 c: {f['within_10c']:.0%} / {f['within_20c']:.0%} / {f['within_35c']:.0%}, worst {f['worst_cents']} c, vibrato ~{f['vibrato_p90_cents_median']} c")
-        print(f"  {rep['corrected_notes']} notes corrected -> {out}")
+        print(f"  {rep['corrected_notes']} notes corrected -> {out}   (clicks: {rep['clicks_before']} before, {rep['clicks_after']} after)")
     for x in rep["check_by_ear"][:12]: print("  check by ear:", x)
+    if rep["octave_off"]: print("  read an octave off (listen; take the word from another take if it is real):", ", ".join(rep["octave_off"][:12]))
+    if rep["silent"]: print("  written but not heard:", ", ".join(rep["silent"][:12]))
     C.log(work, f"tune.py {lead.name}: median off {b['median_abs_cents']} c" + (f" -> {rep['after']['median_abs_cents']} c ({rep['corrected_notes']} notes)" if "after" in rep else " (report only)"))
 
 
