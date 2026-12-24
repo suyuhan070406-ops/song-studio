@@ -18,10 +18,12 @@ The written arrangement stays in charge; the model supplies the sound.
 | setting | value | why |
 |---|---|---|
 | cover noise | **0.25** | keeps the written chords. On a test song, 0.25 kept every chorus chord as written and 0.15 started losing them |
-| cover strength | 1.0 | |
+| cover strength | 1.0 | below 1 the last steps run without the source: freer, for a second round of singing (0.6 with noise 0.15) |
 | steps | 32 | |
 | guidance | 7 | |
 | seeds | 2 or more per chunk | takes differ a lot; pick by measurement |
+
+The noise setting reads backwards: it is how close the cover STARTS to its source. 1 is a copy, 0 starts from noise.
 
 For compound meters (6/8, 12/8) the client sends the tempo in quarter notes.
 
@@ -110,6 +112,26 @@ band.
   lead to the written notes.
 - Typical numbers for a good take: 89–96% of the pitch within 50 cents of the notes, 77–95% of the words on
   time, 70–82% of the words recognised in the vocal alone.
+
+## One written part, played alone by the AI
+
+A sampled part (piano, a guitar line, a solo) sounds like a sampler next to an AI band. The model can perform it:
+1. Render only that part with the soundfont, with small human differences in timing and velocity, one bar of silence first.
+2. Cover it with a caption that says it is alone: "Solo acoustic piano, isolated track, no drums, no bass, no vocals: a real
+   upright piano in a small dark room, close microphones ...". Noise 0.2-0.35, strength 1, 2-5 seeds, lyrics "[Instrumental]".
+3. Check it note by note against the score, remove the fixed tones (`scripts/band/detone.py`), and give it the tone curve and
+   the bar-by-bar level that the sampled part had in the mix.
+
+What came back on one song: a chordal piano part with 3-5 ms of timing spread and nothing added (9 takes), a slow guitar theme
+with all notes right (5 of 5 takes), a fast solo with 91 of 91 notes right (3 of 6 takes). The result is a clean separate track
+with no bleed, which stem separation never gives. Three limits:
+- **It loses low roots.** Some notes around D3 were 20-30 dB too quiet in every take, and a first check that only asked "is the note
+  there" missed it. Compare each note's level with the sampled source. Cure: keep the sampler below 200 Hz and the AI above;
+  nobody hears a sampler there.
+- **It is more correct and less free than a band performance.** A solo that the band had improvised around had more pitch
+  movement and air than the clean one. Take over only the bars that fail (four bars of fast runs with 30 of 48 notes clear became 48 of
+  48) and keep the rest, with the tone curve and the bar levels of the old stem.
+- **Look at what the old stem really holds** before replacing bars: it may be the band's own playing, or leakage with wrong notes.
 
 ## Server housekeeping
 

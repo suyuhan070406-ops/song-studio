@@ -2,7 +2,7 @@
 kept, its vocal pulled out with Demucs, and the takes are joined into one lead vocal gated to the written notes.
 
     python scripts/vocal/sing.py <work> [--chunks A,B] [--seeds 2 | --seeds 11,12] [--guide-db 3] [--noise 0.25]
-                                        [--max-chunk-s 90] [--steps 32] [--plan] [--build]
+                                        [--strength 1.0] [--over FILE] [--max-chunk-s 90] [--steps 32] [--plan] [--build]
 
 Reads  <work>/vocal/guide.wav (scripts/vocal/guide.py), band/band_take.wav (else demo/demo_instrumental.wav),
        score/lyrics.json, score/tracks.json, score/form.json, song.json (style.caption, key)
@@ -26,6 +26,11 @@ How and why:
   the guide's notes and timing but re-sings them in a human voice. With the cover starting from pure noise (or on
   a code path that ignores the noise setting), the model only gets a rough outline of the guide: the words came
   in seconds late and many were unclear. scripts/band/ace_server.py runs the path that honours it.
+- A second, freer round (optional): --over vocal/lead_comp.wav --strength 0.6 --noise 0.15. The source is then the
+  best SUNG take instead of the synthetic guide, and the model may leave it: on one song the fine pitch movement
+  that was still the guide's fell from a correlation of 0.45 to 0.3-0.35, with the notes as good as before. Then choose the best
+  line of all rounds with comp.py. Notes: --noise is how CLOSE the cover starts to its source (1 = a copy);
+  --strength below 1 lets the last steps run without it.
 - Lyrics carry the section tags from lyrics.json. A chunk's lyrics never start with an [Instrumental] tag:
   chunks whose lyrics opened with one still sang the right notes but lost most of the words, while the same
   song's chunks without it stayed clear.
@@ -129,6 +134,8 @@ def main():
     ap.add_argument("--seed-base", type=int, default=1001, help="first seed when --seeds is a count")
     ap.add_argument("--guide-db", type=float, default=3.0, help="guide loudness relative to the band, dB")
     ap.add_argument("--noise", type=float, default=0.25, help="ACE-Step cover noise (0 = from noise, 1 = copy)")
+    ap.add_argument("--strength", type=float, default=1.0, help="share of the steps that follow the source (below 1: a freer performance)")
+    ap.add_argument("--over", metavar="FILE", help="sing over this vocal (song length, e.g. vocal/lead_comp.wav) instead of the synthetic guide")
     ap.add_argument("--steps", type=int, default=32)
     ap.add_argument("--guidance", type=float, default=7.0)
     ap.add_argument("--max-chunk-s", type=float, default=90.0)
@@ -155,7 +162,11 @@ def main():
         sys.exit(f"unknown chunk(s) {sorted(unknown)}; the plan has {[c['name'] for c in plan]}")
     seeds = ([int(s) for s in a.seeds.split(",")] if "," in a.seeds or int(a.seeds) > 20
              else [a.seed_base + k for k in range(int(a.seeds))])
-    gtag = f"_g{a.guide_db:+.0f}"
+    if not 0 < a.strength <= 1 or not 0 <= a.noise <= 1: sys.exit("--strength is above 0 and up to 1, --noise is 0 to 1")
+    sung = C.in_work(work, a.over) if a.over else guide
+    if not sung.exists(): sys.exit(f"--over: {sung} does not exist")
+    gtag = f"_g{a.guide_db:+.0f}" + (f"_over-{sung.stem}" if a.over else "")
+    free = f"_st{round(a.strength * 100)}" if a.strength < 1 else ""
     tk = C.sub(work, "vocal", "takes")
     V.keep_awake()
 
@@ -169,14 +180,14 @@ def main():
         for ch in plan:
             if ch["name"] not in want:
                 continue
-            src = make_src(work, ch, guide, backing, a.guide_db, gtag)
+            src = make_src(work, ch, sung, backing, a.guide_db, gtag)
             dur = (len(C.read_audio(src)[0]) / SR)
             for seed in seeds:
-                name = f"{ch['name']}_n{round(a.noise * 100)}{gtag}_s{seed}"
+                name = f"{ch['name']}_n{round(a.noise * 100)}{free}{gtag}_s{seed}"
                 take = tk / f"{name}.wav"
                 if not take.exists():
                     A.cover(src, take, caption, ch["lyrics"], dur, form.bpm, spec.get("key", ""),
-                            spec.get("time_signature", "4/4"), seed, noise=a.noise, strength=1.0, steps=a.steps,
+                            spec.get("time_signature", "4/4"), seed, noise=a.noise, strength=a.strength, steps=a.steps,
                             guidance=a.guidance)
                 sc = tk / f"score_{name}.json"
                 if sc.exists() and abs(C.read_json(sc).get("offset_s", -1) - ch["t0"]) < 1e-3:
@@ -204,7 +215,7 @@ def main():
     lm = M.score(work, lead, 0.0, guide=guide)
     C.write_json(work / "vocal" / "pick.json",
                  {"plan": plan, "picks": picks, "takes": {ch["name"]: takes_for(work, ch) for ch in plan},
-                  "settings": {"guide_db": a.guide_db, "noise": a.noise, "steps": a.steps, "guidance": a.guidance},
+                  "settings": {"guide_db": a.guide_db, "noise": a.noise, "strength": a.strength, "over": a.over, "steps": a.steps, "guidance": a.guidance},
                   "lead_metrics": {k: v for k, v in lm.items() if k != "heard"}})
     print(f"wrote vocal/lead.wav (gated to the notes) and vocal/lead_ungated.wav")
     print(f"  lead: {M.summary_line(lm)}")

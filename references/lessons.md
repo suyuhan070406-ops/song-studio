@@ -54,6 +54,9 @@ Things that cost hours, or the whole result, when making songs end to end with a
 - **Render the lossy step more than once.** Two conversions of the same take, only the seed changed, kept 53% and 89% of the
   words of a hard passage. One render says little about a setting: compare settings over several seeds, and choose the
   best per line for the song.
+- **Hide the names for the last comparison.** Copy the old and the new version to folders called P and Q, with the same file names, and
+  ask two fresh reviewers for the better one per aspect, with evidence; then a third to refute them. They confirm or deny the
+  work without politeness, and their list of small faults in the winner is the most useful to-do list of the project.
 - **Clear and natural pull apart.** The synthetic guide's own words, sent through the voice conversion, were easier to
   understand than the sung takes and sounded less like a person: flatter, less breath. Ask which one the person wants
   before optimising a words-heard score.

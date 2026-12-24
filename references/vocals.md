@@ -89,22 +89,33 @@ clearly. Sing with 4 or more seeds, then comp:
 ## When the vocal sounds mechanical
 
 "Make it natural, I don't need every word" is a clear order of priorities: hearing a person comes first, words second.
-What people hear as a machine measured as five things, and each has its tool:
+What people hear as a machine measured as six things, and each has its tool:
 
 | what it is | tool | measured |
 |---|---|---|
 | vibrato like a clock, pitch held too still | `convert_voice.py --loose 1` | wobble inside held notes 17 -> 7 cents on a full song; the curve moves about 15 cents (std), so it stays in tune |
 | one unlucky conversion of a line | `convert_voice.py --passes 3` or more | one hard passage: 53% of the words heard in one pass, 89% in another |
+| hollow, pipe-like low and middle notes, some sounding an octave high | `body.py` | notes with their odd partials 14 dB or more under the even ones: 20% of one register before, none after; 12 hollow notes on a second song, none after |
 | the same clean tone in every section | `delivery.py` | a verse as breathy as the person's own recording, a chorus with half of the missing rasp back; notes on pitch and lost unchanged |
 | one bare voice in a big chorus | `mix_vocal.py --doubles` | two other takes, 9–11 dB under the lead |
 | every chorus note equally loud | gentler compression in loud sections (`references/mixing.md`) | level spread between the notes of a chorus line 0.5 -> 2.4 dB |
 
-`run.py <work> --loose 1 --passes 3 --doubles --delivery` does the first four. Then measure with `check/natural.py`, and let the
+`run.py <work> --loose 1 --passes 3 --doubles --body --delivery` does all but the last. Then measure with `check/natural.py`, and let the
 person compare one verse and one chorus with the version before.
 
 **Sung takes before the guide's own words.** The guide itself can be sent through the conversion. Its words come out
 clearer than the AI singer's, but the singing is flatter and has less breath: nobody ever sang it. When naturalness
 matters, convert sung takes, and use the guide only for a line that no take sings.
+
+**A second, freer round of singing.** The first takes still carry the guide's fine pitch movement. Sing again over the
+best sung comp instead of the guide, and let the model leave it:
+`sing.py <work> --over vocal/lead_comp.wav --strength 0.6 --noise 0.15`. Then comp again over all takes. The new round was not
+better line for line: about a third of the final lines came from it. The gain is the wider choice.
+
+**Choose lines by how human they are, not only by words heard.** Between two lines that are both in tune, prefer the one
+with less of the guide's pitch movement, more level difference between its notes, and more breath in a quiet section.
+Check the finished comp note by note: a line chosen for its feel can carry one note an octave off or swallowed. Take only that
+word from another pass (15 ms crossfades), not the whole line.
 
 ## The person's own timbre (`scripts/vocal/convert_voice.py`)
 
@@ -192,6 +203,22 @@ the step's report. The burst of a "t" or a "k" is wider and stays.
 - Mix it about 6 dB under the lead, slightly off-centre. If it costs intelligibility, lower it to about 8 dB
   under.
 
+## Body: the chest of a converted voice (`scripts/vocal/body.py`, optional)
+
+A conversion learns the timbre mostly from speech and then sings an octave or more above it. What it gets wrong is always the
+same: the fundamental of low and middle notes is too weak, the 2nd partial too strong, with a hump at 450-750 Hz.
+- **Measure first:** `body.py <work> --measure` prints the voice's tone per section role next to the target (the middle between the
+  sung take before the conversion and the person's recording), and counts the hollow notes.
+- Without `--measure` it writes `vocal/lead_body.wav`: one smooth curve per section role below 1.2 kHz, then the odd partials of the
+  notes that lost them. Tune, harmony, delivery and mix come after it.
+- **A box cut in the mix takes the fundamentals away again.** 8 dB at 450 Hz made a voice less boxy and left the fundamentals
+  of the verse 7 dB under the 2nd partial. After the first mix run `body.py` once more with `--stem` on the lead stem of that
+  mix, or make the cut smaller and higher (around 650 Hz).
+- An equaliser cannot raise a partial that isn't there. That is what the note repair is for.
+- Reviewers who did not know which version was which picked the repaired voice without hesitation: 46 thin notes against 3, about 10 s
+  of singing that read an octave high against 1 s.
+- Run it on the doubles too. Hollow doubles are masked while they are quiet and come out when they are raised.
+
 ## Delivery: breath and grit (`scripts/vocal/delivery.py`, optional)
 
 A layer under the finished lead. The voice itself is not touched, so words, pitch and timbre stay.
@@ -213,6 +240,8 @@ A layer under the finished lead. The voice itself is not touched, so words, pitc
 - Two more takes of the lead, one on each side, only where the song opens up (`mix_vocal.py --doubles L.wav R.wav`).
 - **A double is another take, never a copy.** A copy of the lead, delayed or detuned, makes the voice hollow. The mixer
   compares the waves line by line, leaves copied lines out, and stops when a file is mostly a copy.
+- A double that is as exactly in tune as the lead adds level, not width. A few cents of slow drift (8-10 cents, slower than once a
+  second) makes it a second singer.
 - Best first: the person sings the line twice more; other sung takes, converted; the unused passes of one take
   (`convert_voice.py --doubles`: same timing as the lead, so use `--loose 1` with it).
 

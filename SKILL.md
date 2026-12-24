@@ -56,6 +56,7 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 | 8 | AI vocal | `scripts/vocal/sing.py` | `vocal/lead.wav`, `vocal/pick.json` |
 | 8b | comp (optional): the best take of every line | `scripts/vocal/comp.py` | `vocal/lead_comp.wav`, `vocal/comp.json` (edit by hand) |
 | 9 | own timbre (optional): whole phrases, pitch checked first; `--loose 1 --passes 3` for a vocal that isn't mechanical | `scripts/vocal/prepare_reference.py`, `scripts/vocal/convert_voice.py` (runs `pitch_plan.py`, `vc_engine.py`) | `vocal/lead_user.wav`, `reports/pitch_plan_*.md`, `vocal/voice_passes.json` (edit by hand) |
+| 9b | body (after a conversion, optional): weak fundamentals and the hollow hump repaired | `scripts/vocal/body.py` | `vocal/lead_body.wav`, `reports/body_*.json` |
 | 10 | pitch | `scripts/vocal/tune.py` (note centres onto the score, formants kept) | `vocal/*_tuned.wav`, `reports/tune_*.json` |
 | 11 | harmony (optional) | `scripts/vocal/harmony.py` | `vocal/harmony.wav` |
 | 11b | delivery (optional): breath in the verses, a little grit in the choruses | `scripts/vocal/delivery.py` | `vocal/lead_styled.wav` |
@@ -87,7 +88,7 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 5. **Vocal.**
    - Make the expressive guide, then the AI sing. If takes fail in different lines, comp them (`comp.py`).
      Convert to their timbre only with consent.
-   - If it sounds mechanical: `run.py --loose 1 --passes 3 --doubles --delivery` (`references/vocals.md`), and measure it
+   - If it sounds mechanical: `run.py --loose 1 --passes 3 --doubles --body --delivery` (`references/vocals.md`), and measure it
      with `check/natural.py`.
    - Tune the note centres, add harmony from the tuned lead, then the vocal mix.
    - Check that the voice sits in front (`vocal_front.py`) and how many words come through

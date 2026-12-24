@@ -122,13 +122,14 @@ If the vocal sounds mechanical (`references/vocals.md` has the why), the same st
 
 ```bash
 python scripts/vocal/convert_voice.py $W --loose 1 --passes 3 --doubles   # freer pitch, best pass per line, two doubles
-python scripts/vocal/tune.py $W --lead vocal/lead_user.wav --keep-cents 20   # only what is really off, or skip it
-python scripts/vocal/harmony.py $W --lead vocal/lead_user_tuned.wav
-python scripts/vocal/delivery.py $W --lead vocal/lead_user_tuned.wav      # breath and grit per section -> lead_styled.wav
+python scripts/vocal/body.py $W                                              # the chest of the voice back -> lead_body.wav
+python scripts/vocal/tune.py $W --lead vocal/lead_body.wav --keep-cents 20   # only what is really off, or skip it
+python scripts/vocal/harmony.py $W --lead vocal/lead_body_tuned.wav
+python scripts/vocal/delivery.py $W --lead vocal/lead_body_tuned.wav      # breath and grit per section -> lead_styled.wav
 python scripts/mix/mix_vocal.py $W --lead vocal/lead_styled.wav --harmony vocal/harmony.wav --doubles vocal/double_L.wav vocal/double_R.wav
 ```
 
-`run.py $W --from voice --loose 1 --passes 3 --doubles --delivery` runs exactly this. Three passes take three times as
+`run.py $W --from voice --loose 1 --passes 3 --doubles --body --delivery` runs exactly this. Three passes take three times as
 long as one: do it overnight, and hear the quick part first: `run.py $W --from delivery --to vocal_mix
 --delivery` takes a minute.
 
