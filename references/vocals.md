@@ -13,6 +13,9 @@
 Hard rules:
 - Never convert to anyone's voice but the person's own, recorded by them.
 - Never name a real singer in a prompt.
+- A style reference ("sing it like that band") is for the delivery, the layering and the mix: close or far, breathy or
+  rough, doubled or alone, how much echo. Never for the voice: nothing here imitates a real singer. Translate the
+  reference into such words, and say so to the person.
 - A common wish is "the voice just must not sound AI; judge the music". Work on the music, and on the
   vocal only until it stops sounding machine-made.
 
@@ -21,8 +24,8 @@ Hard rules:
 ```
 TTS words -> WORLD pitch to the notes (guide) -> expressive gestures -> ACE-Step sings over the band
   -> Demucs separates the vocal -> scored, best take per chunk (or per line: comp) -> gated to the notes
-  -> (pitch plan checked against the score -> Seed-VC: own timbre)
-  -> harmony from the lead -> vocal chain + mix
+  -> (pitch plan checked against the score, loosened -> Seed-VC, several passes: own timbre)
+  -> harmony from the lead -> (breath and grit per section) -> vocal chain, doubles, echo throws + mix
 ```
 
 Every arrow loses a little. Keep the chain as short as the deliverable allows.
@@ -83,6 +86,26 @@ clearly. Sing with 4 or more seeds, then comp:
   lines printed, which measure the finished file.
 - The result is `vocal/lead_comp.wav`. Convert or tune that file (`--source` / `--lead`), or use `run.py --comp`.
 
+## When the vocal sounds mechanical
+
+"Make it natural, I don't need every word" is a clear order of priorities: hearing a person comes first, words second.
+What people hear as a machine measured as five things, and each has its tool:
+
+| what it is | tool | measured |
+|---|---|---|
+| vibrato like a clock, pitch held too still | `convert_voice.py --loose 1` | wobble inside held notes 17 -> 7 cents on a full song; the curve moves about 15 cents (std), so it stays in tune |
+| one unlucky conversion of a line | `convert_voice.py --passes 3` or more | one hard passage: 53% of the words heard in one pass, 89% in another |
+| the same clean tone in every section | `delivery.py` | a verse as breathy as the person's own recording, a chorus with half of the missing rasp back; notes on pitch and lost unchanged |
+| one bare voice in a big chorus | `mix_vocal.py --doubles` | two other takes, 9–11 dB under the lead |
+| every chorus note equally loud | gentler compression in loud sections (`references/mixing.md`) | level spread between the notes of a chorus line 0.5 -> 2.4 dB |
+
+`run.py <work> --loose 1 --passes 3 --doubles --delivery` does the first four. Then measure with `check/natural.py`, and let the
+person compare one verse and one chorus with the version before.
+
+**Sung takes before the guide's own words.** The guide itself can be sent through the conversion. Its words come out
+clearer than the AI singer's, but the singing is flatter and has less breath: nobody ever sang it. When naturalness
+matters, convert sung takes, and use the guide only for a line that no take sings.
+
 ## The person's own timbre (`scripts/vocal/convert_voice.py`)
 
 - **Consent:** the spec's `vocal.user_voice.consent` must say, in words, that this is their own voice.
@@ -100,6 +123,19 @@ clearly. Sing with 4 or more seeds, then comp:
   - Read `reports/pitch_plan_<take>.md`. "Notes with no sound" are missing in the take itself: no conversion brings
     them back, so take the line from another take (comp).
   - "Set to the score" means far off: check that the word is right.
+- **A freer curve:** `--loose 0..1` (off by default; about 1.0 when the vocal sounds mechanical). The converter copies the
+  curve exactly, the guide's vibrato included. Loosening scales the vibrato inside held notes down, keeps the scoops and
+  falls, and adds a slow drift, a small offset per note and a fine unevenness. The harmony moves with the lead.
+  - `pitch_plan.py <work> --loose 1` shows the numbers in seconds, before anything is converted.
+  - `tune.py` afterwards pulls the notes back onto the score. `run.py` gives it `--keep-cents 20` then; or skip it.
+- **Several passes:** `--passes N` converts the take with N seeds and keeps the best pass of every line, scored by notes on
+  pitch, lost notes and, with less weight, words heard. The lines are joined like a comp.
+  - Passes differ a lot, mostly on hard lines. Three is a good start; every pass costs a full conversion, and the
+    finished ones are kept.
+  - The choice is in `vocal/voice_passes.json`. After listening, change a line's `pass` and run the same command again: it
+    is only joined again. `"keep": true` protects a line from `--choose`. `voice_report.json` lists the pass of every line.
+  - `--doubles` (3 passes or more) also writes `vocal/double_L.wav` and `double_R.wav` from the passes the lead does not
+    use. `--source other.wav --out vocal/double_L.wav` converts a different sung take instead, which moves in time as well.
 - **Harmony from the model:** `--harmony` converts the same take with the curve moved by the written interval
   (`vocal/harmony_user.wav`). The alternative is `harmony.py`, which needs no second conversion.
 - If the converter cannot run, it stops and says why. `--engine inference` is the older way, for comparison only.
@@ -140,7 +176,12 @@ Run it before the harmony, so the harmony is built from the tuned lead. After a 
 already on the score, so expect it to change little.
 
 **Do not narrow vibrato with a pitch shifter.** It was tried and made the pitch worse: a 5 Hz wobble can't be
-followed at Rubber Band's 21 ms update rate. If the vibrato is too deep, make a calmer guide and re-sing.
+followed at Rubber Band's 21 ms update rate. If the vibrato is too deep, loosen the curve before the conversion
+(`--loose`), or make a calmer guide and re-sing.
+
+**Clicks.** Every finished vocal file is checked for lone clicks (a jump under 0.35 ms with nothing else around it: a
+splice, a converter's glitch). They are rebuilt from the 10 ms on either side, and the times are printed and written into
+the step's report. The burst of a "t" or a "k" is wider and stays.
 
 ## Harmony (`scripts/vocal/harmony.py`)
 
@@ -150,6 +191,30 @@ followed at Rubber Band's 21 ms update rate. If the vibrato is too deep, make a 
   while the median error stays small (about 4 cents). That is fine.
 - Mix it about 6 dB under the lead, slightly off-centre. If it costs intelligibility, lower it to about 8 dB
   under.
+
+## Delivery: breath and grit (`scripts/vocal/delivery.py`, optional)
+
+A layer under the finished lead. The voice itself is not touched, so words, pitch and timbre stay.
+- **Breath:** a whisper made from the voice's own mouth shapes, with noise instead of vocal cords, above 1.8 kHz. "s"
+  sounds are left out. Default: 3 dB under the voice's own sound up there in verses, 1 dB in an outro, 2 dB in choruses,
+  where the noise beats with the vocal cords (`pulse`) so that it melts into the pressed tone.
+- **Grit:** what a soft saturation adds to the voice, below 3.5 kHz, trembling at random. Default: 0.26 in choruses, 0.32 in
+  the last one, a trace in a bridge, none elsewhere.
+- **Rasp is noise, not harmonics.** Plain saturation made a chorus buzzier: the gaps between the harmonics at 4-7.5 kHz
+  stayed 24 dB deep. Pulsed breath plus trembling grit brought them to 13 dB; the person's own recording had 6.
+- Rules per section are in `rig.json` (`vocal.delivery`, see `references/rig.md`). `--breath 3` or `--grit 0.5` shifts the whole
+  song for an A/B.
+- It writes `vocal/lead_styled.wav`: mix that file. Make the harmony before this step, from the plain lead.
+- Too much breath raises hiss and "s" sounds in the mix, because the vocal chain brightens it again. Listen for that
+  first.
+
+## Doubles
+
+- Two more takes of the lead, one on each side, only where the song opens up (`mix_vocal.py --doubles L.wav R.wav`).
+- **A double is another take, never a copy.** A copy of the lead, delayed or detuned, makes the voice hollow. The mixer
+  compares the waves line by line, leaves copied lines out, and stops when a file is mostly a copy.
+- Best first: the person sings the line twice more; other sung takes, converted; the unused passes of one take
+  (`convert_voice.py --doubles`: same timing as the lead, so use `--loose 1` with it).
 
 ## In the mix
 

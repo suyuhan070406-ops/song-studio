@@ -22,7 +22,7 @@ DEFAULT_RIG = C.SKILL / "rig" / "default_rig.json"
 # tables keyed by stem: the song's rig.json replaces these whole (so a default pedal can be removed);
 # every other dict ("master", "vocal", "drums", ...) is merged key by key over the defaults
 STEM_TABLES = ("gains_db", "pedals", "eq", "width_db", "automation", "score_layers", "section_rides")
-VOCAL_STEMS = ("09 Lead Vocal", "10 Vocal Reverb + Echo", "11 Vocal Harmony")
+VOCAL_STEMS = ("09 Lead Vocal", "10 Vocal Reverb + Echo", "11 Vocal Harmony", "12 Vocal Doubles")
 
 
 # ------------------------------------------------------------------ the rig
@@ -108,7 +108,7 @@ def stem_roles(work: Path, stems: list[str]) -> dict[str, list[str]]:
             roles += [t["role"] for t in tracks if t["name"] in g["tracks"] and t["role"] not in roles]
         out[s] = roles or guess_roles(s)
     for s in VOCAL_STEMS:
-        if s in out: out[s] = {"09 Lead Vocal": ["lead_vocal"], "11 Vocal Harmony": ["harmony_vocal"]}.get(s, ["vocal_fx"])
+        if s in out: out[s] = {"09 Lead Vocal": ["lead_vocal"], "11 Vocal Harmony": ["harmony_vocal"], "12 Vocal Doubles": ["harmony_vocal"]}.get(s, ["vocal_fx"])
     return out
 
 
@@ -170,6 +170,11 @@ def match_when(sec: dict, when: dict | None, secs: list[dict]) -> bool:
     if w.get("last_of_role"):
         if sec["index"] != max(s["index"] for s in secs if s["role"] == sec["role"]): return False
     return True
+
+
+def first_rule(rules: list[dict] | None, sec: dict, secs: list[dict]) -> dict | None:
+    """the first rule of a list ([{"when": {...}, ...}, ...]) that selects this section, or None"""
+    return next((r for r in rules or [] if match_when(sec, r.get("when"), secs)), None)
 
 
 def when_values(form: C.Form, secs: list[dict], rule: dict | None, names: list[str] | None = None) -> dict:

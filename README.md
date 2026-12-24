@@ -24,7 +24,9 @@ You bring the taste and the ears. Claude:
 7. **Vocal.**
    - An expressive guide vocal (text-to-speech words, re-pitched with WORLD, with human gestures).
    - ACE-Step sings it over the band.
-   - Optionally [Seed-VC](https://github.com/Plachtaa/seed-vc) gives it your own timbre.
+   - Optionally [Seed-VC](https://github.com/Plachtaa/seed-vc) gives it your own timbre: freer pitch movement, the best of
+     several conversions for every line.
+   - Optionally breath and a little grit per section, and doubles in the choruses.
    - A harmony is made from the lead itself.
 8. **Vocal mix and master.** A tone chain against boxiness, consonants and air, section-aware levels, and a
    climax that stays loudest.
@@ -82,9 +84,9 @@ rig/default_rig.json     the mixing desk every song starts from
 scripts/run.py           runs the pipeline stages in order
 scripts/score/           song.json -> score, MIDI, melody sheet, prosody check, soundfont demo
 scripts/band/            ACE-Step server and client, AI band render, stem separation
-scripts/vocal/           guide vocal, AI singing, own-timbre conversion, harmony, vocal metrics
+scripts/vocal/           guide vocal, AI singing, own-timbre conversion, harmony, delivery, vocal metrics
 scripts/mix/             band master, clarity tools, score layers, vocal mix and master, the effects rig
-scripts/check/           chords heard, mud, clarity, words heard, version comparison
+scripts/check/           chords heard, mud, clarity, words heard, natural or synthetic, version comparison
 scripts/release/         DAWproject export, versioned release folder
 scripts/setup/           Mac installer, doctor, Seed-VC Apple Silicon patch
 ```

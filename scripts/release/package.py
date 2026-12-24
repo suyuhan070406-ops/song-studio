@@ -155,11 +155,11 @@ def main():
     for p in sorted((work / "vocal").glob("*.wav")) if (work / "vocal").is_dir() else []:
         if not a.include_voice_reference and ("reference" in p.name.lower() or str(p.resolve()) in private): continue
         put(p, vf)
-    for m in mixes:                                   # the lead/harmony a vocal mix actually used (may live elsewhere)
+    for m in mixes:                                   # the lead/harmony/doubles a vocal mix actually used (may live elsewhere)
         st = (reps.get(m) or {}).get("settings") or {}
-        for k in ("lead", "harmony"):
-            if st.get(k) and Path(st[k]).is_file() and not str(Path(st[k]).resolve()).startswith(str((work / "vocal").resolve())):
-                put(Path(st[k]), vf, f"{m} - {k} ({Path(st[k]).stem}).wav")
+        for k, f in [("lead", st.get("lead")), ("harmony", st.get("harmony")), *(("double", f) for f in st.get("doubles") or [])]:
+            if f and Path(f).is_file() and not str(Path(f).resolve()).startswith(str((work / "vocal").resolve())):
+                put(Path(f), vf, f"{m} - {k} ({Path(f).stem}).wav")
     for f in ("melody_sheet.md", "lyrics.lrc", "score.mid"): put(work / "score" / f, vf)
 
     rf = "2 Reports"

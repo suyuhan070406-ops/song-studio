@@ -21,6 +21,8 @@ count as on pitch. The chunk's best take overall gets +0.02: below that it is no
 The chosen lines are the best of several noisy readings, so their own scores flatter the comp: the last line printed
 measures the finished file, compare that with sing.py's.
 
+The scoring, choosing and joining here also serve convert_voice.py --passes, which comps several conversions of one take.
+
 Joins: at the quietest point between two lines, for both takes together. Each line is set to the level the takes of
 that line usually have (median), so the joins don't jump and a hushed verse stays hushed.
 
@@ -78,16 +80,18 @@ def score_line(y16: np.ndarray, t0: float, line: dict, words: bool) -> dict:
     return r
 
 
-def total(r: dict) -> float:
-    return r.get("words", 0.0) + 0.35 * r["on"] / r["notes"] - 0.25 * r["lost"]
+def total(r: dict, words: float = 1.0) -> float:
+    """one line's score; words = the weight of the words heard"""
+    return words * r.get("words", 0.0) + 0.35 * r["on"] / r["notes"] - 0.25 * r["lost"]
 
 
-def score_takes(work: Path, takes: dict, lines, plan, words: bool) -> dict:
-    """{take: {line number: scores}}, kept in vocal/comp_scores.json and written after every take"""
-    f = work / "vocal" / "comp_scores.json"; db = C.read_json(f) if f.exists() else {}
+def score_takes(work: Path, takes: dict, lines, plan, words: bool, store: str = "vocal/comp_scores.json") -> dict:
+    """{take: {line number: scores}}, kept in `store` and written after every take. A take may name the "lines" it
+    has (default: its chunk's, or all) and an "id" that changes with its audio (default: the file's date)"""
+    f = work / store; db = C.read_json(f) if f.exists() else {}
     for name, t in takes.items():
-        mine = [ln for ln in lines if t["chunk"] in (None, V.chunk_of(plan, ln["t0"])["name"])]
-        want = {"file": f"{t['path'].stat().st_mtime_ns}", "words": words, "melody": [[x["midi"], round(x["t"], 3)] for ln in mine for x in ln["notes"]]}
+        mine = [ln for ln in lines if t["chunk"] in (None, V.chunk_of(plan, ln["t0"])["name"]) and ln["k"] in t.get("lines", [ln["k"]])]
+        want = {"file": t.get("id") or f"{t['path'].stat().st_mtime_ns}", "words": words, "melody": [[x["midi"], round(x["t"], 3)] for ln in mine for x in ln["notes"]]}
         if db.get(name, {}).get("made_from") == want: continue
         print(f"  scoring {name}: {len(mine)} lines", flush=True)
         rows = {}
@@ -105,14 +109,14 @@ def twins(lines) -> dict:
     return {ln["k"]: [o["k"] for o in lines if o is not ln and sig(o) == sig(ln)] for ln in lines}
 
 
-def choose(lines, takes, scores, reuse: bool, old: dict) -> dict:
+def choose(lines, takes, scores, reuse: bool, old: dict, words: float = 1.0) -> dict:
     same, pick = twins(lines) if reuse else {}, {}
     for ln in lines:
         k = str(ln["k"]); rows = []
         for src in [ln["k"], *same.get(ln["k"], [])]:
             for n, q in scores.items():
                 if str(src) in q:
-                    rows.append((total(q[str(src)]) + HOME * takes[n]["best"] - REUSE * (src != ln["k"]), n, src))
+                    rows.append((total(q[str(src)], words) + HOME * takes[n]["best"] - REUSE * (src != ln["k"]), n, src))
         rows.sort(key=lambda r: (-r[0], r[1], r[2]))
         if old.get(k, {}).get("keep"): pick[k] = old[k]; continue
         if not rows: continue
@@ -123,10 +127,20 @@ def choose(lines, takes, scores, reuse: bool, old: dict) -> dict:
     return pick
 
 
-def build(work: Path, lines, takes, scores, pick) -> Path:
+def table(pick: dict):
+    """print the choice, a line each"""
+    for k, p in pick.items():
+        print(f"L{k:>3s} {p['text'][:38]:38s} <- {p['take']}{'' if str(p['from_line']) == k else ' line ' + str(p['from_line'])}"
+              f"{'  (kept)' if p.get('keep') else ''}" + (f"  words {p['words']:.0%}" if "words" in p else "") + f"  on {p.get('on')}/{p.get('notes')}"
+              + (f"  octave {p['octave']}" if p.get("octave") else "") + (f"  LOST {p['lost']}" if p.get("lost") else ""))
+
+
+def join(work: Path, lines, takes, scores, pick, base: list[str] | None = None, choice: str = "vocal/comp.json") -> np.ndarray:
+    """the chosen lines as one song-length vocal (mono, 48 kHz, gated to the notes). base: the takes whose level a line
+    is set to (default: sing.py's); choice: the file a wrong "take" was written in, for the message"""
     N = int(V.song_length_s(work) * SR); out = np.zeros(N, np.float32); audio = {}
     by = {ln["k"]: ln for ln in lines}; seq = [ln for ln in lines if str(ln["k"]) in pick]
-    base = [n for n, t in takes.items() if t["chunk"]] or list(takes)[:1]           # sing.py's takes set the level of a line
+    base = base or [n for n, t in takes.items() if t["chunk"]] or list(takes)[:1]           # sing.py's takes set the level of a line
     lev = {}
     for ln in lines:
         v = [scores[n][str(ln["k"])]["level_db"] for n in base if str(ln["k"]) in scores[n] and scores[n][str(ln["k"])]["lost"] < len(ln["notes"])]
@@ -135,7 +149,7 @@ def build(work: Path, lines, takes, scores, pick) -> Path:
     for ln in seq:
         p = pick[str(ln["k"])]; n, src = p["take"], by.get(int(p.get("from_line", ln["k"])))
         if n not in takes or src is None or str(src["k"]) not in scores[n]:
-            sys.exit(f"vocal/comp.json line {ln['k']}: take \"{n}\" does not sing line {p.get('from_line', ln['k'])}. Takes: {', '.join(takes)}")
+            sys.exit(f"{choice} line {ln['k']}: take \"{n}\" does not sing line {p.get('from_line', ln['k'])}. Takes: {', '.join(takes)}")
         if n not in audio: audio[n] = V.load_mono(takes[n]["path"], SR)
         have = scores[n][str(src["k"])]["level_db"]
         g = float(np.clip(lev.get(ln["k"], np.median(list(lev.values()) or [have])) - have, -12, 12))
@@ -163,9 +177,7 @@ def build(work: Path, lines, takes, scores, pick) -> Path:
     out *= V.note_gate(N, 0.0, SR, V.lead_notes(work))
     pk = float(np.abs(out).max())
     if pk > 0.98: out *= 0.98 / pk
-    dst = work / "vocal" / "lead_comp.wav"
-    C.write_audio(dst, np.stack([out, out], 1), SR)
-    return dst
+    return out
 
 
 def main():
@@ -189,16 +201,14 @@ def main():
         pick = choose(lines, takes, scores, a.reuse, old.get("lines", {}))
         C.write_json(f, {"how": "change a line's \"take\" (names in \"takes\") and run comp.py again; \"keep\": true protects it from --choose",
                          "takes": list(takes), "extra_takes": sorted({*old.get("extra_takes", []), *(a.takes or [])}), "lines": pick})
-        for k, p in pick.items():
-            print(f"L{k:>3s} {p['text'][:38]:38s} <- {p['take']}{'' if str(p['from_line']) == k else ' line ' + str(p['from_line'])}"
-                  f"{'  (kept)' if p.get('keep') else ''}  words {p.get('words', float('nan')):.0%}  on {p.get('on')}/{p.get('notes')}"
-                  + (f"  octave {p['octave']}" if p.get("octave") else "") + (f"  LOST {p['lost']}" if p.get("lost") else ""))
+        table(pick)
     else:
         pick = old["lines"]; new = [n for n in takes if n not in old.get("takes", [])]
         print("using vocal/comp.json as it is" + (f"; not considered yet: {', '.join(new)} (--choose picks again)" if new else ""))
     miss = [str(ln["k"]) for ln in lines if str(ln["k"]) not in pick]
     if miss: print(f"no take sings line(s) {', '.join(miss)}: left silent")
-    dst = build(work, lines, takes, scores, pick)
+    dst = work / "vocal" / "lead_comp.wav"
+    V.write_vocal(dst, join(work, lines, takes, scores, pick), SR)
     r = M.score(work, dst, 0.0, words=not a.no_words); n = M.note_check(V.load_mono(dst, M.S), V.lead_notes(work))
     used = len({p["take"] for p in pick.values()})
     print(f"wrote vocal/lead_comp.wav: {len(pick)} lines from {used} take(s)")

@@ -141,13 +141,13 @@ def main():
                         "onset_offset_ms_median": round(1000 * med, 1),
                         "within_50_cents": round(float(np.mean(np.abs(seg_errs) < 50)), 3) if seg_errs else None})
     out = work / "vocal" / "harmony.wav"
-    C.write_audio(out, np.stack([full, full], 1).astype(np.float32), SR)
+    clicks = V.write_vocal(out, full, SR)
     e = np.array(errs)
     rep = {"lead": str(lead_p.relative_to(work)) if lead_p.is_relative_to(work) else str(lead_p),
            "harmony_notes": len(H), "made": len(pairs), "skipped_no_lead_under": [round(h["t"], 2) for h in skipped],
            "measured": len(e), "note_changes_found_in_f0": found_all,
            "within_50_cents": round(float(np.mean(np.abs(e) < 50)), 3) if len(e) else None,
-           "median_abs_cents": round(float(np.median(np.abs(e))), 1) if len(e) else None, "segments": seg_rep}
+           "median_abs_cents": round(float(np.median(np.abs(e))), 1) if len(e) else None, "clicks_repaired_s": clicks, "segments": seg_rep}
     C.write_json(work / "reports" / "harmony.json", rep)
     print(f"harmony from {rep['lead']}: {len(pairs)} of {len(H)} notes in {len(seg_rep)} segment(s) -> vocal/harmony.wav")
     if len(e):

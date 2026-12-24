@@ -16,7 +16,7 @@ timbre with a standard accent, and nothing has to be trained.
 
 How: cut out the pauses (35 dB below the peak), drop phrases shorter than 0.8 s or clipped, keep the loudest
 phrases (closest to the mic, best signal-to-noise) up to --max-s seconds (the conversion model uses at most
-25-30 s of reference; more is ignored), put them back in speaking order with short gaps, high-pass at 70 Hz,
+25-30 s of reference; more is ignored), put them back in speaking order with short gaps and soft edges, high-pass at 70 Hz,
 set the loudness to -20 LUFS.
 """
 from __future__ import annotations
@@ -84,7 +84,9 @@ def main():
         keep.append(r); tot += len(r[3]) / SR
     keep.sort(key=lambda r: (r[1], r[2]))                 # back in speaking order
     gap = np.zeros(int(.15 * SR), np.float32)
-    ref = np.concatenate([np.concatenate([r[3], gap]) for r in keep])
+    f = int(.012 * SR)
+    soft = lambda z: z * np.concatenate([np.linspace(0, 1, f), np.ones(len(z) - 2 * f), np.linspace(1, 0, f)]).astype(np.float32)      # a hard cut is a click, and the model carries on from this audio
+    ref = np.concatenate([np.concatenate([soft(r[3]), gap]) for r in keep])
     ref = Pedalboard([HighpassFilter(70)])(ref[None], SR)[0]
     ref = ref * 10 ** ((-20 - C.lufs(ref, SR)) / 20)
     ref = np.clip(ref, -0.99, 0.99).astype(np.float32)

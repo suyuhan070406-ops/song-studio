@@ -2,7 +2,7 @@
 refinement that hands Demucs' six generic stems to the parts that are actually written.
 
     python scripts/band/separate.py <work> [--audio band/band_take.wav] [--out <work>/stems] [--device cpu|mps]
-                                           [--offset 0] [--redo-demucs]
+                                           [--offset 0] [--redo-demucs] [--no-detone]
 
 Reads  <work>/band/band_take.wav (or --audio), song.json ("stems" groups), score/tracks.json (roles),
        demo/stems/NN <Track>.wav (the soundfont render of each written part)
@@ -26,6 +26,8 @@ How the refinement works and why:
   "vocals" is leftover (a hum, a lead line it took for a voice) and goes to whichever part the score says is
   playing. A pool with no group in this song is handed to the melodic pool (or, failing that, to the
   remaining groups). A pool with one group passes through untouched.
+- The AI render's fixed electronic tones (exact multiples of 500 Hz, see detone.py) are taken out of the finished
+  stems, after the sum has been checked.
 - Every split sums exactly to its input and the Demucs stems sum to the take, so the stems sum back to the band
   take (the error is printed; about -100 dB or lower is rounding only).
 """
@@ -35,6 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 import common as C
+from detone import detone
 
 DEMUCS = ["vocals", "drums", "bass", "guitar", "piano", "other"]
 POOLS = {   # pool -> (Demucs stems, roles that may take them)
@@ -124,6 +127,7 @@ def main():
     ap.add_argument("--device", default="cpu", help="Demucs device: cpu (safe) or mps")
     ap.add_argument("--offset", type=float, default=0.0, help="seconds into the demo where the take starts")
     ap.add_argument("--redo-demucs", action="store_true")
+    ap.add_argument("--no-detone", action="store_true", help="leave the AI render's fixed tones at multiples of 500 Hz in")
     a = ap.parse_args()
     work = C.work_dir(a.work); spec = C.load_spec(work); tracks = C.load_tracks(work)["tracks"]
     audio = C.in_work(work, a.audio).resolve() if a.audio else work / "band" / "band_take.wav"
@@ -159,6 +163,14 @@ def main():
         for g, y in zip(gs, split(sig, temps, sr, fb)):
             result[g["name"]] = y; fed[g["name"]] = feed[p]
 
+    tot = sum(result.values())
+    err = 20 * np.log10(float(np.sqrt(np.mean((tot - take[:L]) ** 2)) + 1e-12) / float(np.sqrt(np.mean(take[:L] ** 2)) + 1e-12))
+    tones = {}
+    if not a.no_detone:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(3) as ex:
+            for g, (y, rep) in zip(groups, ex.map(lambda g: detone(result[g["name"]], sr), groups)): result[g["name"]] = y; tones[g["name"]] = rep
+
     for old in out.glob("*.wav"):
         if re.match(r"^\d+ ", old.name): old.unlink()
     rms = lambda v: float(np.sqrt(np.mean(np.square(v))) + 1e-12)
@@ -167,19 +179,19 @@ def main():
         y = result[g["name"]]
         C.write_audio(out / f"{g['name']}.wav", y.astype(np.float32), sr)
         levels[g["name"]] = round(20 * np.log10(rms(y)), 1)
-    tot = sum(result.values())
-    err = 20 * np.log10(rms(tot - take[:L]) / rms(take[:L]))
     rel = lambda p: str(p.relative_to(work)) if p.is_relative_to(work) else str(p)
     C.write_json(out / "source.json", {
         "source": "ai band", "audio": rel(audio), "demucs": rel(ddir), "model": "htdemucs_6s",
         "groups": {g["name"]: g.get("members") or ["Atmosphere"] for g in groups},
         "fed_by": fed, "pools": {p: [g["name"] for g in gs] for p, gs in pools.items() if gs},
-        "levels_dbfs": levels, "sum_error_db": round(err, 1)})
+        "levels_dbfs": levels, "sum_error_db": round(err, 1), "fixed_tones_removed": tones})
     print(f"\n{'stem':28s} level   Demucs stems")
     for g in groups:
         print(f"{g['name'][:28]:28s} {levels[g['name']]:6.1f}  {'+'.join(fed[g['name']])}"
               f"{'  (masked: ' + ', '.join(g.get('members') or ['Atmosphere']) + ')' if len(pools_of(pools, g)) > 1 else ''}")
-    print(f"sum(stems) - take: {err:.1f} dB   wrote {len(groups)} stems + source.json to {rel(out)}")
+    worst = {n: max(t.items(), key=lambda q: q[1]["seconds"] * 10 ** (q[1]["over_db"] / 20)) for n, t in tones.items() if t}
+    if worst: print("fixed tones of the render removed, the worst per stem: " + "; ".join(f"{n[3:]} {f} Hz ({t['seconds']:.0f} s)" for n, (f, t) in worst.items()))
+    print(f"sum(stems) - take: {err:.1f} dB{'' if a.no_detone else ' (before the tones came out)'}   wrote {len(groups)} stems + source.json to {rel(out)}")
 
 
 def pools_of(pools, g):

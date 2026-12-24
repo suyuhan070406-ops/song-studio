@@ -36,9 +36,10 @@ what people hear as "out of tune", much more than vibrato.
 from __future__ import annotations
 import argparse, sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np
 import common as C
+import vocal_lib as V
 
 FP = 5.0             # f0 frame period, ms
 
@@ -159,15 +160,6 @@ def apply(y: np.ndarray, sr: int, rows, fade_ms=24.0, slide_ms=5.0, context_s=0.
     return out if y.ndim > 1 else out[:, 0]
 
 
-def click_count(y: np.ndarray) -> int:
-    """sudden jumps that stand far above their surroundings (a digital click, not a consonant)"""
-    m = y.mean(1) if y.ndim > 1 else y
-    d = np.abs(np.diff(m, 2)); k = 192; n = len(d) // k
-    if n < 20: return 0
-    mx = d[:n * k].reshape(n, k).max(1); med = np.array([np.median(mx[max(0, i - 10):i + 10]) for i in range(n)])
-    return int(((mx > 8 * med) & (mx > 2e-3)).sum())
-
-
 def summary(rows) -> dict:
     ok = [r for r in rows if "off_cents" in r]
     offs = np.abs([r["off_cents"] for r in ok]) if ok else np.array([0.0])
@@ -186,15 +178,15 @@ def tune_file(work: Path, lead: Path, out: Path | None, strength=0.9, keep=6.0, 
     rows = analyse(f0, notes, lag)
     plan(rows, strength, keep, max_c)
     rep = {"lead": str(lead), "lag_ms": round(lag * 1000, 1), "settings": {"strength": strength, "keep_cents": keep,
-           "max_cents": max_c}, "before": summary(rows), "clicks_before": click_count(y)}
+           "max_cents": max_c}, "before": summary(rows)}
     if not report_only:
         z = apply(y, sr, rows)
-        C.write_audio(out, z, sr)
+        clicks = V.write_vocal(out, z, sr)                         # a splice that clicked is repaired here
         rows2 = analyse(f0_track(z, sr), notes, lag)
         for r, r2 in zip(rows, rows2):
             if "off_cents" in r2: r["after_cents"] = r2["off_cents"]
         rep["after"] = summary([{**r2} for r2 in rows2])
-        rep["out"] = str(out); rep["clicks_after"] = click_count(z)
+        rep["out"] = str(out); rep["clicks_repaired_s"] = clicks
         rep["corrected_notes"] = sum(1 for r in rows if r.get("shift_cents"))
     rep["check_by_ear"] = [f"{r['t0']:.2f}s \"{r['syl']}\" {r.get('off_cents')} c" for r in rows if r["status"].startswith("check")]
     rep["octave_off"] = [f"{r['t0']:.2f}s \"{r['syl']}\"" for r in rows if r.get("octave_off")]
@@ -222,7 +214,7 @@ def main():
     if "after" in rep:
         f = rep["after"]
         print(f"  after:  median {f['median_abs_cents']} c off, within 10/20/35 c: {f['within_10c']:.0%} / {f['within_20c']:.0%} / {f['within_35c']:.0%}, worst {f['worst_cents']} c, vibrato ~{f['vibrato_p90_cents_median']} c")
-        print(f"  {rep['corrected_notes']} notes corrected -> {out}   (clicks: {rep['clicks_before']} before, {rep['clicks_after']} after)")
+        print(f"  {rep['corrected_notes']} notes corrected -> {out}   (lone clicks repaired: {len(rep['clicks_repaired_s'])})")
     for x in rep["check_by_ear"][:12]: print("  check by ear:", x)
     if rep["octave_off"]: print("  read an octave off (listen; take the word from another take if it is real):", ", ".join(rep["octave_off"][:12]))
     if rep["silent"]: print("  written but not heard:", ", ".join(rep["silent"][:12]))

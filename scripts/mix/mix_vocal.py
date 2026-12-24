@@ -1,15 +1,16 @@
 """Put the vocal on the band: the lead (and the harmony) through the vocal chain, over the band exactly as
 master_band.py mixed it, then the same master.
 
-    python scripts/mix/mix_vocal.py <work> [--lead WAV] [--harmony WAV|none] [--name vocal] [--band instrumental]
-                                           [--rig FILE] [--set presence_db=3 --set reverb.send_db=-14 ...]
+    python scripts/mix/mix_vocal.py <work> [--lead WAV] [--harmony WAV|none] [--doubles L.wav R.wav] [--name vocal]
+                                           [--band instrumental] [--rig FILE] [--set presence_db=3 --set reverb.send_db=-14 ...]
 
 Reads  <work>/mix/<band>/stems (as mixed)/*.wav (default band: instrumental; they sum to its pre-master mix, so
        the instrumental and the vocal version share one band), the lead (--lead, else vocal/lead_user.wav, else
-       vocal/lead.wav), the harmony (--harmony, else vocal/harmony.wav if it exists), score/form.json,
+       vocal/lead.wav), the harmony (--harmony, else vocal/harmony.wav if it exists), the doubles (only with --doubles),
+       score/ (form, and which section every line belongs to),
        <work>/rig.json ("vocal" and "master"; --set overrides single vocal knobs for this run)
 Writes <work>/mix/<name>/"<Title>.wav" (name "vocal") or "<Title> (<name>).wav", the .mp3, "stems (as mixed)/"
-       (the band stems + "09 Lead Vocal", "10 Vocal Reverb + Echo", "11 Vocal Harmony"), "mix (pre-master).wav",
+       (the band stems + "09 Lead Vocal", "10 Vocal Reverb + Echo", "11 Vocal Harmony", "12 Vocal Doubles"), "mix (pre-master).wav",
        loudness_report.json (section LUFS, vocal minus band per section and per octave, limiter, climax rule),
        vocal_settings.json (every vocal knob used)
 
@@ -21,7 +22,13 @@ Then:
     +1.5 dB over loud ones: at 0 dB a loud chorus swallows the words), plus a phrase leveller (400 ms
     loudness pulled halfway toward the section median, at most +-4 dB)
   - the harmony gets the same level moves, harmony_db under the lead, panned a little off centre
+  - doubles (rig "vocal" -> "doubles"): two more takes of the lead, one far left and one far right, dark, each brought to
+    the lead's level inside a section and then the section's dB under it (default: 11 dB in the choruses, 9 in the
+    last one, none elsewhere). They must be other takes of the same line: a copy of the lead, however delayed or
+    filtered, only smears it. Every line is compared (wave correlation): one that is the lead's own recording is left out,
+    and if that is most of them the script stops
   - sends: a plate (30 ms pre-delay, 200 Hz-7 kHz) and a tempo-synced echo (an eighth note by default)
+  - throws (rig "vocal" -> "throws"): chosen words alone go into a louder, longer echo that answers in the gap after them
   - room for the words: the mid-range instruments dip in 1.5-4 kHz while the voice sings
   - in front of the band, not just louder (rig "vocal" -> "front", scripts/mix/front.py): parallel compression
     + saturation, a rider holding the voice over the band in 1-4 kHz, the melodic parts' CENTRE channel opened
@@ -33,13 +40,16 @@ Then:
 from __future__ import annotations
 import argparse, sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "vocal"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np
 import common as C
 import mixlib as M
 import front as F
+import vocal_lib as VL
 
 SR = M.SR
+SAME_WAVE, COPY_LINE, COPY = 0.95, 0.5, 0.25      # see alike(): identical pieces; their share in a line, and in all doubled lines
 
 
 def bp(lo, hi):
@@ -92,11 +102,90 @@ def target_db(sec, lv):
     return float(np.interp(sec["energy"], [p[0] for p in pts], [p[1] for p in pts]))
 
 
+def pan(m, p):
+    """mono -> stereo at p (-1 left .. 1 right), as loud as the same signal in the centre"""
+    return (np.stack([m * np.cos((p + 1) * np.pi / 4), m * np.sin((p + 1) * np.pi / 4)], 1) * 1.414).astype(np.float32)
+
+
+def alike(x, y):
+    """is y the same recording as x? The correlation (0-1) of every piece of 0.3 s, each free to sit up to 60 ms earlier or
+    later, whatever the level or polarity. In a copy the pieces stay above 0.95 when it is delayed, filtered, driven or
+    styled (nearly all of them), and still 0.3-0.6 of them when it was tuned note by note (the notes left alone are
+    identical). Two takes of a line follow the same notes, not the same wave: under 0.25 even with the same pitch curve.
+    What it cannot see: a copy whose delay or pitch is moved all the time."""
+    from scipy.signal import correlate
+    k, L = int(.3 * SR), int(.06 * SR); r = []; loud = .04 * np.mean(np.sort(np.square(x))[-max(1, len(x) // 2):])
+    for i in range(L, len(x) - k - L, k):
+        u, z = x[i:i + k].astype(np.float64), y[i - L:i + k + L].astype(np.float64)
+        if np.mean(u ** 2) <= loud or np.abs(z).max() < 1e-4: continue
+        e = np.concatenate([[0.0], np.cumsum(z ** 2)]); c = np.abs(correlate(z, u, "valid", "fft"))
+        r.append(float((c / np.sqrt(np.maximum(e[k:] - e[:-k], 1e-9))[:len(c)]).max() / np.sqrt(np.dot(u, u))))
+    return np.array(r)
+
+
+def doubles(work, files, lead, v, gain, secs, D, V, N):
+    """the two doubles, ready to be added (stereo), and a report. lead: the lead as recorded (mono, for the check), v: the lead as
+    mixed so far, gain: its level moves (linear), D: the "doubles" part of the rig's vocal settings"""
+    from scipy.signal import butter, sosfilt
+    spans = [(a, b, s, float(r["db"])) for a, b, s in VL.sung_spans(work, secs) if (r := M.first_rule(D.get("levels"), s, secs))]
+    if not spans: sys.exit("--doubles: no section has a level (rig \"vocal\" -> \"doubles\" -> \"levels\")")
+    raw = [M.fit(C.read_audio(p, SR)[0], N).mean(1) for p in files]; at = lambda t: int(min(N, max(0, t * SR)))
+    lines = [ln for ln in VL.phrases(VL.lead_notes(work)) if any(a <= (ln["t0"] + ln["t1"]) / 2 < b for a, b, _, _ in spans)] or [
+             {"k": s["name"], "t0": a, "t1": b} for a, b, s, _ in spans]
+    share = lambda r: float(np.mean(r >= SAME_WAVE)) if len(r) else 0.0
+    keep = [np.ones(N, np.float32) for _ in files]; rep = {"files": [str(p) for p in files], "same_wave_share": {}, "left_out": []}
+    sung, copies, rest = [0, 0], [0, 0], [[np.zeros(0)], [np.zeros(0)]]
+    for ln in lines:                                 # each against the lead, and the right one also against the left one
+        q = slice(at(ln["t0"] - .1), at(ln["t1"] + .3)); L, R = raw[0][q], raw[1][q]
+        r = [alike(lead[q], L), max(alike(lead[q], R), alike(L, R), key=share)]; rep["same_wave_share"][str(ln["k"])] = [round(share(x), 2) for x in r]
+        for i, x in enumerate((L, R)):
+            sung[i] += int(np.abs(x).max() > 1e-4)
+            if share(r[i]) >= COPY_LINE: copies[i] += 1; keep[i][q] = 0; rep["left_out"].append(f"line {ln['k']} {'LR'[i]}")
+            else: rest[i].append(r[i])
+    if not any(sung): sys.exit("--doubles: both files are silent where the doubles sing")
+    rest = [np.concatenate(r) for r in rest]; bad = [i for i in (0, 1) if copies[i] and copies[i] >= sung[i] / 2 or share(rest[i]) >= COPY]
+    if bad:
+        sys.exit("--doubles: " + " and ".join(f"{files[i].name} ({copies[i]} of {sung[i]} lines copied outright, {share(rest[i]):.0%} of the others identical)" for i in bad)
+                 + " is the same recording as the lead or as the other double. A copy is not a double: it makes the voice hollow, not wide. Use other "
+                   "takes (convert_voice.py --passes 3 --doubles, another take of sing.py, or the person singing it again).")
+    if rep["left_out"]: print(f"  doubles: left out, the same recording as the lead there: {', '.join(rep['left_out'])}")
+    rep["correlation"] = [round(float(np.median(r)), 2) if len(r) else None for r in rest]
+    if max(c or 0 for c in rep["correlation"]) > .9:
+        print(f"  doubles: very close to the lead (correlation {rep['correlation']}): they may sound hollow. Takes that differ more sound wider (convert_voice.py --loose 1)")
+    out = np.zeros((N, 2), np.float32); lp = butter(2, float(D.get("lowpass_hz", 5000)), "lowpass", fs=SR, output="sos"); wide = float(D.get("pan", 0.7))
+    loud = lambda z: float(np.sqrt(np.mean(np.sort(np.square(z, dtype=np.float64))[-max(1, len(z) // 2):]) + 1e-15)); lm = v.mean(1); f = int(.05 * SR)
+    for i, x in enumerate(raw):
+        x = x * np.convolve(keep[i], np.ones(f, np.float32) / f, "same"); m = sosfilt(lp, vchain(M.fit(x[:, None], N), V).mean(1)) * gain; y = np.zeros(N, np.float32)
+        for a, b, s, db in spans:
+            q = slice(at(a), at(b)); have, want = loud(m[q]), loud(lm[q]); w = np.ones(q.stop - q.start, np.float32); g = min(f, len(w) // 2)
+            if want < 1e-5 or have < want * 1e-3: continue            # this double has nothing here
+            w[:g] *= np.linspace(0, 1, g); w[len(w) - g:] *= np.linspace(1, 0, g)
+            y[q] += (m[q] * w * min(want / have, 8.0) * 10 ** (db / 20)).astype(np.float32); rep.setdefault("db_under_lead", {})[s["name"]] = db
+        out += pan(y, -wide if i == 0 else wide)
+    return out, rep
+
+
+def throws(work, items):
+    """rig "vocal" -> "throws" as times: [(t0, t1, what)]. An item is [t0, t1] in seconds, "7" (the last word of lyric line 7) or
+    "7:stay" (that word in line 7, its last time there). Lines are numbered as in vocal/comp.json."""
+    out, lines = [], None
+    for it in items or []:
+        if isinstance(it, (list, tuple)) and len(it) == 2: out.append((float(it[0]), float(it[1]), f"{float(it[0]):.2f} s")); continue
+        lines = lines or {str(ln["k"]): VL.words_of(ln["notes"]) for ln in VL.phrases(VL.lead_notes(work))}
+        k, _, w = str(it).partition(":"); words = lines.get(k.strip(), []); w = VL.clean_word(w) or (words[-1][0] if words else "")
+        ns = next((n for x, n in reversed(words) if x == w), None)
+        if ns is None: sys.exit(f"rig vocal.throws: no word for {it!r}" + (f"; line {k} is: {' '.join(x for x, _ in words)}" if words else f"; the lines are 1 to {len(lines)}"))
+        nxt = min((n["t"] for ws in lines.values() for _, m in ws for n in m if n["t"] > ns[-1]["t"] + 1e-6), default=1e9)
+        out.append((ns[0]["t"] - .05, min(ns[-1]["t"] + ns[-1]["d"] + .2, nxt - .03), f"{w} (line {k})"))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("work")
     ap.add_argument("--lead", help="lead vocal WAV (default vocal/lead_user.wav, else vocal/lead.wav)")
     ap.add_argument("--harmony", help="harmony WAV, or 'none' (default vocal/harmony.wav if present)")
+    ap.add_argument("--doubles", nargs=2, metavar=("L", "R"), help="two other takes of the lead, for the left and the right (never copies of it)")
     ap.add_argument("--name", default="vocal", help="mix folder name under <work>/mix (default vocal)")
     ap.add_argument("--band", default="instrumental", help="band mix folder under <work>/mix (default instrumental)")
     ap.add_argument("--rig", help="rig file (default <work>/rig.json)")
@@ -114,6 +203,9 @@ def main():
     if not lead_p or not lead_p.exists(): sys.exit("no lead vocal: give --lead or make vocal/lead.wav")
     harm_p = None if (a.harmony or "").lower() == "none" else (C.in_work(work, a.harmony) if a.harmony else
                                                                (work / "vocal" / "harmony.wav" if (work / "vocal" / "harmony.wav").exists() else None))
+    dbl_p = [C.in_work(work, p) for p in a.doubles or []]
+    for p in dbl_p:
+        if not p.exists(): sys.exit(f"no {p}")
     bdir = work / "mix" / a.band / "stems (as mixed)"
     band = {k: x for k, x in M.read_stems(bdir).items() if k not in M.VOCAL_STEMS}
     if not band: sys.exit(f"no band stems in {bdir}: run master_band.py first")
@@ -121,10 +213,10 @@ def main():
     roles = M.stem_roles(work, list(band))
     secs = M.sections(form, end_s=N / SR)
     curve = lambda vals: M.section_curve(form, vals, N, SR)
-    print(f"{title}: lead {lead_p.name}" + (f", harmony {harm_p.name}" if harm_p else "") + f" over mix/{a.band} ({len(band)} stems)")
+    print(f"{title}: lead {lead_p.name}" + (f", harmony {harm_p.name}" if harm_p else "") + (f", doubles {' + '.join(p.name for p in dbl_p)}" if dbl_p else "") + f" over mix/{a.band} ({len(band)} stems)")
 
     FR = V.get("front", {})
-    v = vchain(M.fit(C.read_audio(lead_p, SR)[0], N), V)
+    lead0 = M.fit(C.read_audio(lead_p, SR)[0], N); v = vchain(lead0, V)
     hv = vchain(M.fit(C.read_audio(harm_p, SR)[0], N), V) if harm_p else None
     if float(FR.get("density", 0)):                  # parallel compression + soft saturation: denser, closer
         v = F.density(v, SR, float(FR["density"]))
@@ -164,23 +256,24 @@ def main():
     gain_db = uniform_filter1d(gain_db, int(.5 * SR))
     v = (v * (10 ** (gain_db / 20)).astype(np.float32)[:, None]).astype(np.float32)
     if hv is not None:
-        pan = float(V.get("harmony_pan", 0.3))
-        hm = hv.mean(1) * (10 ** ((gain_db + float(V.get("harmony_db", -6))) / 20)).astype(np.float32)
-        hv = (np.stack([hm * np.cos((pan + 1) * np.pi / 4), hm * np.sin((pan + 1) * np.pi / 4)], 1) * 1.414).astype(np.float32)
+        hv = pan(hv.mean(1) * (10 ** ((gain_db + float(V.get("harmony_db", -6))) / 20)).astype(np.float32), float(V.get("harmony_pan", 0.3)))
     # ---- in front of the band: a rider lifts the words the band covers (1-4 kHz), then the last de-esser
-    front_rep = {}
+    front_rep = {}; rg = 0.0
     if FR.get("rider_db"):
         rg, front_rep["rider"] = F.rider_gain(v, band0, SR, target_db=float(FR["rider_db"]),
                                               max_up=float(FR.get("rider_max_up_db", 5)), max_down=float(FR.get("rider_max_down_db", 1.5)))
         v = (v * (10 ** (rg / 20))[:, None]).astype(np.float32)
         if hv is not None: hv = (hv * (10 ** (rg / 20))[:, None]).astype(np.float32)
+    dv, dbl_rep = doubles(work, dbl_p, lead0.mean(1), v, 10 ** ((gain_db + rg) / 20), secs, V.get("doubles", {}), V, N) if dbl_p else (None, None)
     if FR.get("deess_last_db"):
         dmax = float(FR.get("deess_last_max_db", 8))   # most the 's' band is turned down; raise it if the cap is hit
         v = F.deess(v, SR, thresh_db=float(FR["deess_last_db"]), max_db=dmax)
         if hv is not None: hv = F.deess(hv, SR, thresh_db=float(FR["deess_last_db"]), max_db=dmax)
+        if dv is not None: dv = F.deess(dv, SR, thresh_db=float(FR["deess_last_db"]), max_db=dmax)
     vsend = v + hv if hv is not None else v
+    if dv is not None: vsend = vsend + dv
 
-    # ---- sends: plate + tempo-synced echo (the harmony goes into them too)
+    # ---- sends: plate + tempo-synced echo (the harmony and the doubles go into them too)
     rv, ec = V.get("reverb", {}), V.get("echo", {})
     plate = Pedalboard([Delay(delay_seconds=float(rv.get("predelay_ms", 30)) / 1000, feedback=0, mix=1.0),
                         Reverb(room_size=float(rv.get("room", .55)), damping=float(rv.get("damping", .55)), wet_level=1.0, dry_level=0.0, width=1.0),
@@ -189,6 +282,14 @@ def main():
     echo = Pedalboard([HighpassFilter(float(ec.get("hp_hz", 300))), LowpassFilter(float(ec.get("lp_hz", 5000))),
                        Delay(delay_seconds=echo_s, feedback=float(ec.get("feedback", .25)), mix=1.0)])(vsend.T.copy(), SR).T
     fx = (plate * 10 ** (float(rv.get("send_db", -16)) / 20) + echo * 10 ** (float(ec.get("send_db", -21)) / 20)).astype(np.float32)
+    thrown = throws(work, V.get("throws"))
+    if thrown:                                       # only these words, and only the lead: a longer, louder echo
+        g = np.zeros(N)
+        for t0, t1, _ in thrown: g[max(0, int(t0 * SR)):max(0, int(t1 * SR))] = 1
+        w = v * uniform_filter1d(g, int(.02 * SR)).astype(np.float32)[:, None]
+        fx = fx + Pedalboard([HighpassFilter(float(ec.get("hp_hz", 300))), LowpassFilter(float(ec.get("lp_hz", 5000))),
+                              Delay(delay_seconds=M.note_seconds(ec.get("throw_note", "1/4"), form), feedback=float(ec.get("throw_feedback", .35)), mix=1.0)
+                              ])(w.T.copy(), SR).T * np.float32(10 ** (float(ec.get("throw_db", -6)) / 20))
     venv_f = F.vocal_env(v, SR)
     if float(FR.get("fx_duck_db", 0)):               # the space steps back while the voice sings, blooms in the gaps
         fx = F.duck_fx(fx, venv_f, SR, float(FR["fx_duck_db"]))
@@ -217,7 +318,7 @@ def main():
         sstar = next(s for s in secs if s["name"] == star)
         region = [s["name"] for s in secs if s["index"] >= sstar["index"]] if sstar["frac"] >= 0.5 else [star]
         target = min(max(m0, 0.0), float(cl.get("margin_db", 1.0))); lift_db = 0.0
-        total = sum(band.values()) + v + fx + (hv if hv is not None else 0)
+        total = sum(band.values()) + v + fx + (hv if hv is not None else 0) + (dv if dv is not None else 0)
         for _ in range(4):
             Lm = M.section_lufs(total * lift[:, None], SR, secs)
             outside = [Lm[k] for k in Lm if k not in region]
@@ -232,12 +333,14 @@ def main():
             band = {k: (x * lift[:, None]).astype(np.float32) for k, x in band.items()}
             v, fx = (v * lift[:, None]).astype(np.float32), (fx * lift[:, None]).astype(np.float32)
             if hv is not None: hv = (hv * lift[:, None]).astype(np.float32)
+            if dv is not None: dv = (dv * lift[:, None]).astype(np.float32)
 
     # ---- stems, mix, master
     out = C.sub(work, "mix", a.name); sd = C.sub(out, "stems (as mixed)")
     for old in sd.glob("*.wav"): old.unlink()
     stems = {**band, "09 Lead Vocal": v, "10 Vocal Reverb + Echo": fx}
     if hv is not None: stems["11 Vocal Harmony"] = hv
+    if dv is not None: stems["12 Vocal Doubles"] = dv
     mix = np.zeros((N, 2), np.float32)
     for k, x in stems.items():
         M.write_stem(sd / f"{k}.wav", x, SR); mix += x
@@ -262,12 +365,12 @@ def main():
     Lz = [sec_l[k] for k in sec_l]
     if clim.get("loudest_section") in sec_l:
         clim["master_margin_lu"] = round(sec_l[clim["loudest_section"]] - max(sec_l[k] for k in sec_l if k not in clim.get("lifted_sections", []) + [clim["loudest_section"]]), 1) if len(Lz) > 1 else None
-    settings = {"lead": str(lead_p), "harmony": str(harm_p) if harm_p else None, "band": f"mix/{a.band}", "rig": rig_src,
+    settings = {"lead": str(lead_p), "harmony": str(harm_p) if harm_p else None, "doubles": [str(p) for p in dbl_p] or None, "band": f"mix/{a.band}", "rig": rig_src,
                 "overrides": a.set or [], "vocal": V, "echo_seconds": round(echo_s, 4)}
     rep = {"title": title, "mix": a.name, "master": ms, "pre_master_lufs": round(M.lufs(mix), 2), "sections_lufs": sec_l,
            "contrasts": M.contrasts(secs, sec_l), "section_energy": {s["name"]: s["energy"] for s in secs},
            "vocal_sections": vsec, "vocal_minus_band_db": vmb, "vocal_minus_band_octaves_db": vmb_oct,
-           "ducked_for_words": ducked, "front": {**FR, **front_rep}, "climax_rule": clim, "settings": settings}
+           "ducked_for_words": ducked, "doubles": dbl_rep, "throws": [{"what": w, "t0": round(a_, 2), "t1": round(b_, 2)} for a_, b_, w in thrown], "front": {**FR, **front_rep}, "climax_rule": clim, "settings": settings}
     C.write_json(out / "loudness_report.json", rep)
     C.write_json(out / "vocal_settings.json", settings)
 
@@ -275,6 +378,8 @@ def main():
     for s in secs:
         if s["name"] in sec_l:
             print(f"  {s['name']:24s} {sec_l[s['name']]:6.1f} LUFS" + (f"  vocal-band {vmb[s['name']]:+.1f} dB (target {vsec[s['name']]['target_vocal_minus_band_db']:+.1f})" if s["name"] in vmb else ""))
+    if dbl_rep: print(f"  doubles under the lead: {dbl_rep.get('db_under_lead')}")
+    if thrown: print(f"  echo throws: {', '.join(w for _, _, w in thrown)}")
     print(f"  climax rule: {clim}")
     print(f"-> {out}")
     C.log(work, f"mix_vocal.py -> mix/{a.name}: lead {lead_p.name}, {ms['lufs']} LUFS, {ms['true_peak_dbtp']} dBTP; vocal-band {vmb}; overrides {a.set or []}")

@@ -161,7 +161,7 @@ Turning the voice up is not the fix: level makes a voice louder, not closer. Wha
 | reverb duck | -5 dB while the voice sings | It blooms between phrases |
 | centre carve | -3.5 dB in the melodic parts' mid channel, 1–4 kHz, while the voice sings | The voice is in the centre; this opens exactly that spot, and the band keeps its width |
 | rider | keeps the voice about +2.5 dB over the band inside 1–4 kHz, phrase by phrase | Lifts up to 5 dB, cuts at most 1.5 |
-| parallel compression + soft saturation | 25% | Quiet syllables come up; the voice gets denser and closer |
+| parallel compression + soft saturation | 25% | Quiet syllables come up; the voice gets denser and closer. In loud choruses check that syllables still differ (below) |
 | last de-esser | ratio-driven | Everything above raises the "s" sounds; this de-esser must come **last** |
 
 Results:
@@ -177,6 +177,9 @@ Traps found on the way:
 - **+6 LU and more over the band sounds like karaoke,** and it drops an instrumental climax below the sung
   choruses. Aim for about +4 to +5.
 - **Without the last de-esser,** the loudest "s" came within 2 dB of the voice body, which is harsh.
+- **Compression that suits the verse flattens the chorus.** The same thresholds that hold a soft verse press a chorus voice flat:
+  the median 50 ms level inside notes sat 1.3 dB under the loud level, against 5 dB in the dry take, and that reads as
+  mechanical. Send loud sections into the compressors about 6 dB lower (the section level is matched afterwards).
 - **When the voice gets louder, so do its low-mids.** Cut the box a little more (e.g. -7 → -10 dB at 450 Hz).
 
 ### Keep the climax the loudest point
@@ -189,6 +192,32 @@ Traps found on the way:
 
 About 6 dB under the lead, slightly off-centre, into the same reverb and echo. If words get lost (about 2 words
 in one measured case), lower it to 8 dB under.
+
+### Doubles: a wider chorus without a louder voice
+
+`mix_vocal.py --doubles L.wav R.wav` puts two other takes of the lead far left and far right (rig `vocal.doubles`):
+- 11 dB under the lead in the choruses, 9 dB in the last one, none in the verses: the difference is what opens the chorus;
+- low-passed at 5 kHz, so the lead alone carries the consonants and two more "s" never arrive late;
+- brought to the lead's level inside each section first. A quieter take would vanish otherwise, and "9 dB under" would
+  mean something else in every section;
+- on a stem of their own (`12 Vocal Doubles`), and into the same reverb and echo.
+
+They must be different takes (`references/vocals.md`). If the lead's words get harder to follow, lower them by 2 dB before
+touching the lead.
+
+### Echo throws
+
+One word at the end of a line sent into a louder quarter-note echo answers in the gap after it, and leaves every other
+word dry. List them in rig `vocal.throws`: `"7"` (the last word of lyric line 7), `"7:stay"`, or `[t0, t1]` in seconds. Two or
+three in a song are an event; one on every line is just an echo.
+
+### A pickup or a single word that is much too loud or too quiet
+
+A section with less than a second or so of voice in it cannot be metered: the loudness of one short word says nothing about
+the section, and the level set from it is wrong by many dB. `mix_vocal.py` gives such a stretch no level of its own: a pickup
+takes the gain of the section it leads into, and a word that spills over keeps the gain it had. Do the same with anything
+set per section: delivery and doubles go by lyric line, so the first word of a chorus sung before the bar line already
+belongs to the chorus.
 
 ## Loudness and delivery
 

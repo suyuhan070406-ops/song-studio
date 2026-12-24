@@ -9,6 +9,8 @@ What lives here:
 - the vocal chunk plan: which stretches of the song are sung, grouped into pieces the audio model can cover
 - the lyric lines as phrases, the quietest place to cut between two of them, and windows of whole lines
 - the note gate: silence everything that is not near a written note
+- lone clicks: found and bridged; write_vocal() writes every finished vocal file and repairs them on the way
+- sung spans: which section each stretch of singing belongs to, for anything that changes per section
 - Demucs vocal separation (run with common.DEMUCS_PY) and Whisper words (mlx_whisper)
 - keep_awake(): stop the Mac from sleeping during a long job
 """
@@ -193,6 +195,24 @@ def phrases(notes: list[dict]) -> list[dict]:
     return out
 
 
+def sung_spans(work: Path, secs: list[dict]) -> list[tuple[float, float, dict]]:
+    """the singing cut up by section: [(t0, t1, section)] in s, with some air around it. secs: mixlib.sections().
+    A lyric line belongs to the section where most of it is sung, so a pickup before the bar line already counts as
+    the section it leads into. Neighbouring spans meet between two lines, never inside a word."""
+    over = lambda ln, s: min(ln["t1"], s["t1"]) - max(ln["t0"], s["t0"])
+    lines = phrases(lead_notes(work)) if (Path(work) / "score" / "tracks.json").exists() else []
+    if not lines: return [(s["t0"], s["t1"], s) for s in secs]     # nothing written: the sections as they are
+    out = []
+    for ln in lines:
+        s = max(secs, key=lambda s: over(ln, s)); a, b = max(0.0, ln["t0"] - 0.4), ln["t1"] + 0.8
+        if out and ln["t0"] - out[-1][3] < 1.2:                    # close to the line before: one shared edge
+            cut = sum(cut_range(out[-1][3], ln["t0"])) / 2
+            if out[-1][2] is s: out[-1][1:] = [b, s, ln["t1"]]; continue
+            out[-1][1] = a = cut
+        out.append([a, b, s, ln["t1"]])
+    return [(a, b, s) for a, b, s, _ in out]
+
+
 def cut_range(end: float, start: float) -> tuple[float, float]:
     """where to look for the cut between a line that ends at `end` and the next one starting at `start`. With a
     rest between them: inside it, clear of the last word's release and of the next consonant. Without one: just
@@ -280,6 +300,65 @@ def note_gate(n: int, t0: float, sr: int, notes: list[dict], pre: float = 0.12, 
     g = np.convolve(g, np.ones(k) / k, mode="same").astype(np.float32)
     fl = 10 ** (floor_db / 20)
     return fl + (1 - fl) * g
+
+
+# ------------------------------------------------------------------ clicks, and writing a finished vocal
+def lone_clicks(x: np.ndarray, sr: int, width_ms: float = 0.35) -> list[int]:
+    """the samples where a mono signal jumps and nothing else happens around the jump. A splice, a converter's glitch or
+    a bad sample is one jump, under width_ms wide; the burst of a "t" or a "k" is many, for several milliseconds.
+    A consonant must never be repaired away, so a jump that starts something (more than 4 times the activity in the
+    next 4 ms than in the 10 ms before) is left alone too, however sharp its first edge is."""
+    from scipy.ndimage import median_filter
+    d = np.abs(np.diff(x, 2)); k = int(.004 * sr); n = len(d) // k; r = int(.01 * sr)
+    if n < 20: return []
+    mx = d[:n * k].reshape(n, k).max(1); med = median_filter(mx, 21, mode="nearest"); out = []
+    for i in np.nonzero((mx > 8 * med) & (mx > 2e-3 * np.abs(x).max()))[0]:
+        j = i * k + int(np.argmax(d[i * k:(i + 1) * k])); e = int(.0005 * sr); before, after = d[max(0, j - r):max(1, j - e)], d[j + e:j + k]
+        if (d[max(0, j - r):j + r] > .25 * d[j]).sum() / sr * 1000 >= width_ms or (out and j - out[-1] < .001 * sr): continue
+        if len(after) and np.percentile(after, 90) > 4 * np.percentile(before, 90) + 1e-9: continue
+        out.append(j)
+    return out
+
+
+def bridge(x: np.ndarray, a: int, b: int, order: int = 32) -> np.ndarray:
+    """samples a..b-1 of a mono signal, made new from the 10 ms on either side: linear prediction (order `order`) is fitted
+    to the surroundings, and the gap is the one that this prediction explains best from both sides, so the wave
+    runs through it with its own harmonics. (A polynomial through the gap was tried first: about 15 dB further from the
+    real wave on test gaps, and it left small new corners at its edges.)"""
+    from scipy.linalg import solve_toeplitz
+    c = 480; i0 = max(0, a - c); z = x[i0:b + c].astype(np.float64); n0, g = a - i0, b - a; r = np.zeros(order + 1)
+    for s in (z[:n0], z[n0 + g:]):
+        s = s * np.hanning(len(s)); r += [np.dot(s[:len(s) - k], s[k:]) for k in range(order + 1)]
+    if r[0] < 1e-12: return np.linspace(x[a - 1], x[min(b, len(x) - 1)], g + 2)[1:-1]
+    r[0] *= 1 + 1e-6; h = np.concatenate([[1.0], -solve_toeplitz(r[:-1], r[1:])])[::-1]
+    H = np.zeros((g + order, len(z)))                              # the prediction error of every sample the gap touches
+    for q in range(g + order): H[q, n0 + q - order:n0 + q + 1] = h
+    gap = np.zeros(len(z), bool); gap[n0:n0 + g] = True
+    y = np.linalg.lstsq(H[:, gap], -H[:, ~gap] @ z[~gap], rcond=None)[0]
+    near = np.abs(np.concatenate([z[max(0, n0 - 96):n0], z[n0 + g:n0 + g + 96]])).max()
+    return y if np.abs(y).max() <= 1.5 * near else np.linspace(z[n0 - 1], z[n0 + g], g + 2)[1:-1]      # never louder than what is around it
+
+
+def declick(x: np.ndarray, sr: int) -> tuple[np.ndarray, list[float]]:
+    """bridge the lone clicks of a vocal (mono, or stereo: found on the middle, repaired in both channels)
+    -> (audio, the times in s that were repaired)"""
+    y = np.array(x, np.float64); m = y if y.ndim == 1 else y.mean(1); d = np.abs(np.diff(m, 2)); fixed = []
+    for j in lone_clicks(m, sr):
+        if j < 600 or j > len(m) - 600: continue                   # no surroundings to rebuild it from
+        w = np.nonzero(d[j - 20:j + 21] > .1 * d[j])[0]; a, b = j - 20 + int(w[0]) - 2, j - 20 + int(w[-1]) + 5
+        for ch in ([y] if y.ndim == 1 else y.T): ch[a:b] = bridge(ch, a, b)
+        fixed.append(round(float(j) / sr, 2))
+    return y.astype(np.float32), fixed
+
+
+def write_vocal(p, x: np.ndarray, sr: int = SR) -> list[float]:
+    """write a finished vocal (mono or stereo -> stereo, 24 bit). Every vocal file of the pipeline goes through here,
+    because every step that cuts, joins or synthesises can leave a click: lone clicks are repaired, printed and
+    returned (times in s, for the step's report)."""
+    y, fixed = declick(x, sr)
+    C.write_audio(p, np.stack([y, y], 1) if y.ndim == 1 else y, sr)
+    if fixed: print(f"  {Path(p).name}: {len(fixed)} lone click(s) repaired at {', '.join(f'{t:.2f}' for t in fixed[:12])}{' ...' if len(fixed) > 12 else ''} s")
+    return fixed
 
 
 # ------------------------------------------------------------------ separation, words, loudness

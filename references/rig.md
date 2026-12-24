@@ -73,7 +73,8 @@ drum peak shave -> `clarity` (air, drum attack, kick duck, mono lows). Then for 
 
 **Vocal (`mix_vocal.py`)**: lead (and harmony) -> high-pass -> box cut -> low-mid cut -> second cut ->
 presence -> 5 kHz shelf -> 10 kHz shelf -> exciter -> de-esser -> two compressors -> `front.density` (lead
-only) -> level per section + phrase leveller -> `front` rider -> last de-esser -> sends (plate, echo); the band
+only) -> level per section + phrase leveller -> `front` rider -> `doubles` (same chain, set against the lead) -> last
+de-esser -> sends (plate, echo, `throws`); the band
 dips for the words (and opens its centre, `front.ms_carve_db`); climax rule; the same `master`.
 
 Two rules behind the order:
@@ -298,6 +299,12 @@ Two measured lessons:
 | `reverb` | plate, 90 ms pre-delay, send -21 dB | further away, bigger | drier, closer |
 | `echo` | `1/8`, feedback 0.25, send -26 dB | more repeats, more space | |
 | `harmony_db` / `harmony_pan` | -6 / 0.3 | harmony louder / wider | |
+| `doubles.levels` (only with `--doubles`) | last chorus -9 dB, other choruses -11 dB, elsewhere none | fuller, wider choruses | a plain single voice. A list of `{"when", "db"}`: the first rule that fits a section counts; each of the two sits this far under the lead |
+| `doubles.pan` / `doubles.lowpass_hz` | 0.7 / 5000 | wider / brighter: more shimmer, more double "s" | narrower / darker |
+| `throws` | `[]` | words sent into a longer echo: `"7"` = the last word of lyric line 7, `"7:stay"`, or `[t0, t1]` in s | |
+| `echo.throw_note` / `throw_feedback` / `throw_db` | `1/4` / 0.35 / -6 | longer gap / more repeats / louder answer | |
+| `delivery.breath` (only `delivery.py`) | verse -3 dB, outro -1, chorus -2 with `pulse` 1, bridge -4 with 0.6, else -5 | airier, closer; too much is hiss | cleaner. A whisper of the same voice, against the voice's own sound above `breath_above_hz` 1800. `pulse`: the noise beats with the vocal cords, for sections sung loud |
+| `delivery.grit` (only `delivery.py`) | choruses 0.26, last one 0.32, bridge 0.12 | rougher, more pressed | cleaner. Parallel saturation below `grit_below_hz` 3500, its level trembling by `grit_shake` 0.75 (0 = a steady buzz) |
 | `band_duck` | 3.5 dB in 1.5-4 kHz | more room for the words in the guitars, keys and strings | the band less affected |
 | `climax` | on, margin 1 dB, max 4 dB | | |
 | `front.rider_db` | 2.5 | the voice kept further over the band in 1-4 kHz, phrase by phrase (lifts up to `rider_max_up_db` 5, cuts at most `rider_max_down_db` 1.5) | closer to the band; 0 = off |

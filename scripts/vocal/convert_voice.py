@@ -6,14 +6,17 @@ words, that the reference is the user's own voice. Never use it on anyone else's
     python scripts/vocal/convert_voice.py <work> [--chunks A,B] [--reference vocal/user_reference.wav]
                                                  [--source vocal/lead.wav] [--steps 40] [--cfg 0.7] [--harmony]
                                                  [--prompt-s 9] [--max-window-s 20] [--strength 0.9] [--plan]
-                                                 [--engine phrases|inference]
+                                                 [--loose 0] [--passes 1] [--choose] [--doubles] [--no-words]
+                                                 [--out vocal/lead_user.wav] [--engine phrases|inference]
 
 Reads  <work>/vocal/lead.wav (the AI lead, gated; scripts/vocal/sing.py), vocal/user_reference.wav
        (scripts/vocal/prepare_reference.py), vocal/pick.json (the chunk plan; else it is recomputed),
        vocal/guide.wav, score/*, song.json (vocal.user_voice.consent)
 Writes <work>/vocal/lead_user.wav (song length, 48 kHz), vocal/voice_report.json, with --harmony also
        vocal/harmony_user.wav, reports/pitch_plan_<source>.md (what was corrected, which notes are silent),
-       vocal/vc/ (the pitch track and plan, windows/: one file per converted window; engine.log)
+       vocal/vc/ (the pitch track and plan, windows/: one file per converted window; engine.log);
+       with --passes 2 or more: vocal/voice_passes.json (which pass sings every line: edit it by hand), with --doubles
+       vocal/double_L.wav and double_R.wav. With --out NAME.wav the report and the choice are ..._NAME.json
 Runs   scripts/vocal/vc_engine.py with Seed-VC's own python (common.SEEDVC_DIR/.venv) in common.SEEDVC_DIR.
 Resumable: a window whose audio, pitch curve, reference and settings have not changed is not converted again.
        Windows of earlier settings stay in vocal/vc/windows/ (they are slow to make); delete them when done.
@@ -34,6 +37,21 @@ How (--engine phrases, the default):
 - --harmony converts the same take a second time with the curve moved by the written interval: the harmony in
   the user's timbre, straight from the model. scripts/vocal/harmony.py makes one from the finished lead instead.
 - --plan stops before anything runs in Seed-VC and prints the windows.
+
+Natural, not mechanical:
+- --loose 1.0 frees the pitch movement before the voice is made (pitch_plan.py: less of the guide's clock-like
+  vibrato, some drift). Off by default; the first thing to try when a vocal sounds like a machine.
+- --passes N converts the take N times (seeds --seed, --seed + 1, ...) and keeps the best pass of every line. The model
+  starts from noise, and the seed matters a lot: on one hard passage 53% of the words were heard in one pass and 89% in
+  another. A line's score = 0.35 x share of notes on pitch - 0.25 per lost note + 0.4 x words heard (comp.py's score with
+  the words counting less: in a conversion a lost note is a hole in the voice, a blurred word is not).
+  Each pass costs a full conversion; finished ones are kept, so --passes 3 after --passes 1 only makes two more.
+- The choice is in vocal/voice_passes.json and works like comp.json: change a line's "pass", run the same command again,
+  and it is only joined again. --choose picks again ("keep": true protects a line). A new take or new settings pick again
+  by themselves; the old choice is kept with its date.
+- --doubles (needs --passes 3 or more) also joins each line's second and third best pass as two more voices, for
+  mix_vocal.py --doubles. They are other readings of the line, never the lead again. With --loose they also move apart in
+  pitch, as two takes of a person do; their timing is the same.
 --engine inference is the older way, Seed-VC's own inference.py per chunk. It fills up to 25 s of the 30 with the
 reference, so the song is converted in pieces of about 5 s with seams inside words (lost words) and with the
 detector's raw pitch (octave drops). It stays for comparison. It is never used on its own when the default fails.
@@ -47,7 +65,7 @@ times longer). If the server is up and nothing else needs it, stop it first (pyt
 scripts/band/ace_server.py --stop stops only a server that script started). This script never stops it.
 """
 from __future__ import annotations
-import argparse, hashlib, json, re, subprocess, sys
+import argparse, hashlib, json, re, subprocess, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -57,10 +75,12 @@ import common as C
 import vocal_lib as V
 import metrics as M
 import pitch_plan as P
+import comp as K
 
 SR = 48000
 ENGINE = Path(__file__).resolve().parent / "vc_engine.py"
 MODEL_S = 29.5                          # the model's window is 30 s, prompt included
+WORDS = 0.4                             # weight of the words heard when choosing between passes (comp.py: 1)
 
 SIMILARITY = r"""
 import json, sys, librosa
@@ -148,7 +168,7 @@ def prompt_length(ref: Path, prompt_s: float) -> float:
 
 
 def convert_phrases(work: Path, a, plan, want, ref: Path, src: Path, x: np.ndarray, consent: str):
-    """the default way -> ({"lead": audio, "harm": audio or None}, chunks converted, facts for the report)"""
+    """the default way -> ({"lead", "harm", "double_L", "double_R": audio, as asked for}, chunks converted, facts for the report)"""
     import soxr
     vc = C.sub(work, "vocal", "vc"); wd = C.sub(vc, "windows")
     y = x.mean(1); lines = V.phrases(V.lead_notes(work)); H = V.lead_notes(work, "harmony_vocal")
@@ -157,7 +177,9 @@ def convert_phrases(work: Path, a, plan, want, ref: Path, src: Path, x: np.ndarr
         if not H: sys.exit("--harmony: no harmony_vocal notes in score/tracks.json (set \"harmony\": true on a section in song.json)")
         wins["harm"] = windows_for(plan, lines, y, a.max_window_s, H)
     prompt = prompt_length(ref, a.prompt_s); longest = max(w["t1"] - w["t0"] for ws in wins.values() for w in ws)
-    print(f"prompt {prompt:.1f} s of the reference; {sum(map(len, wins.values()))} windows of whole lines, longest {longest:.1f} s")
+    seeds = [a.seed + p for p in range(a.passes)]
+    print(f"prompt {prompt:.1f} s of the reference; {sum(map(len, wins.values()))} windows of whole lines, longest {longest:.1f} s"
+          + (f"; the lead {a.passes} times" if a.passes > 1 else ""))
     for key, ws in wins.items():
         for w in ws: print(f"  {key} {w['chunk']}: {w['t0']:7.2f}-{w['t1']:7.2f} s  lines {', '.join(map(str, w['lines']))}")
     if prompt + longest > MODEL_S:
@@ -170,26 +192,35 @@ def convert_phrases(work: Path, a, plan, want, ref: Path, src: Path, x: np.ndarr
         print("reading the pitch of the take ...", flush=True)
         run_engine(vc, "pitch", src, track, *[v for r in ranges for v in r])
     pf = vc / f"pitch_plan_{src.stem}.npz"
-    curve, rows = P.write_plan(work, src, pf, ranges, track, a.strength)
+    curves, rows = P.write_plan(work, src, pf, ranges, track, a.strength, a.loose, seeds)
     rid = hashlib.sha1(ref.read_bytes()).hexdigest()
-    jobs = []
     loud = lambda w: np.abs(y[int(w["t0"] * SR):int(w["t1"] * SR)]).max(initial=0) > 1e-4
     for key, ws in wins.items():
         for w in ws:
             if not loud(w): print(f"  {key} {w['chunk']}: {w['t0']:.2f}-{w['t1']:.2f} s is silent in the source, skipped")
         ws[:] = [w for w in ws if loud(w)]
-        for w in ws:                    # the name says what the window was made from: anything changed = a new file
+
+    def job(key, seed, curve_file, curve):
+        """one conversion of the whole take: its windows, each with its file. The name says what the window was made from:
+        anything changed = a new file"""
+        ws = []
+        for w in wins[key]:
             i, j = int(round(w["t0"] * 100)), int(round(w["t1"] * 100)) + 2
-            h = hashlib.sha1(np.round(y[int(w["t0"] * SR):int(w["t1"] * SR)] * 32767).astype(np.int16).tobytes() + np.round(curve[key][i:j], 2).tobytes()
-                             + repr((w["t0"], w["t1"], rid, prompt, a.steps, a.cfg, a.seed)).encode()).hexdigest()[:12]
-            w["out"] = str(wd / f"{key}_{w['chunk']}_{w['t0']:07.2f}_{h}.wav")
-        todo = [{k: w[k] for k in ("t0", "t1", "out")} for w in ws if w["chunk"] in want]
-        jobs.append({"src": str(src), "ref": str(ref), "prompt_s": prompt, "steps": a.steps, "cfg": a.cfg, "seed": a.seed + (500 if key == "harm" else 0),
-                     "f0": str(pf), "key": key, "windows": todo})
-    if any(not Path(w["out"]).exists() for j in jobs for w in j["windows"]):
-        jf = vc / "jobs.json"; C.write_json(jf, {"consent": consent, "jobs": jobs}); run_engine(vc, "convert", jf)
-    out, done = {}, None
-    for key, ws in wins.items():
+            made_of = (w["t0"], w["t1"], rid, prompt, a.steps, a.cfg, seed) + ((a.loose,) if a.loose else ())
+            h = hashlib.sha1(np.round(y[int(w["t0"] * SR):int(w["t1"] * SR)] * 32767).astype(np.int16).tobytes()
+                             + np.round(curve[key][i:j], 2).tobytes() + repr(made_of).encode()).hexdigest()[:12]
+            ws.append({**w, "out": str(wd / f"{key}_{w['chunk']}_{w['t0']:07.2f}_{h}.wav")})
+        return {"src": str(src), "ref": str(ref), "prompt_s": prompt, "steps": a.steps, "cfg": a.cfg, "seed": seed + (500 if key == "harm" else 0),
+                "f0": str(curve_file), "key": key, "all": ws, "windows": [{k: w[k] for k in ("t0", "t1", "out")} for w in ws if w["chunk"] in want]}
+
+    def convert(jobs):
+        if any(not Path(w["out"]).exists() for j in jobs for w in j["windows"]):
+            jf = vc / "jobs.json"; C.write_json(jf, {"consent": consent, "jobs": [{k: v for k, v in j.items() if k != "all"} for j in jobs]})
+            run_engine(vc, "convert", jf)
+
+    def audio(j):
+        """(the converted windows as one song-length vocal, gated to the notes; the chunks that are complete)"""
+        key, ws = j["key"], j["all"]
         have = [c["name"] for c in plan if any(w["chunk"] == c["name"] for w in ws)
                 and all(Path(w["out"]).exists() for w in ws if w["chunk"] == c["name"])]
         z = np.zeros(len(x), np.float32); f = int(.02 * SR); gate_notes = V.lead_notes(work) if key == "lead" else H
@@ -203,12 +234,78 @@ def convert_phrases(work: Path, a, plan, want, ref: Path, src: Path, x: np.ndarr
             v = v * V.note_gate(m, w["t0"], SR, gate_notes, floor_db=-40.0 if key == "lead" else -90.0)
             v[:f] *= np.linspace(0, 1, f); v[-f:] *= np.linspace(1, 0, f)              # neighbours overlap by exactly this fade
             z[i:i + m] += v.astype(np.float32)
-        out[key] = z
-        if key == "lead": done = [c for c in plan if c["name"] in have]
-    facts = {"windows": len(wins["lead"]), "longest_window_s": round(longest, 1), "prompt_s": prompt, "seed": a.seed, "pitch_strength": a.strength,
+        return z, have
+
+    leads = {f"s{s}": job("lead", s, *curves[s]) for s in seeds}
+    harm = job("harm", seeds[0], *curves[seeds[0]]) if a.harmony and not (a.loose and a.passes > 1) else None
+    convert([*leads.values(), *([harm] if harm else [])])
+    facts = {"windows": len(wins["lead"]), "longest_window_s": round(longest, 1), "prompt_s": prompt, "seed": a.seed, "passes": a.passes,
+             "loose": a.loose, "pitch_strength": a.strength,
              "octave_slips_fixed": sum(1 for r in rows if r["octave"]), "notes_set_to_the_score": sum(r["what"] in ("set", "filled") for r in rows),
              "notes_with_no_sound": [f"{r['syl']}@{r['t']:.2f}" for r in rows if r["what"] == "no sound"]}
-    return out, done, facts
+    if a.passes == 1:
+        lead, have = audio(leads[f"s{a.seed}"]); out = {"lead": lead}
+        if (work / "vocal" / f"voice_passes{a.tag}.json").exists(): print(f"  note: vocal/voice_passes{a.tag}.json is only used with --passes 2 or more")
+    else:
+        made_from = hashlib.sha1((fid + rid + repr((prompt, a.steps, a.cfg, a.seed, a.strength, a.loose, a.max_window_s))).encode()).hexdigest()[:12]
+        out, have, pick = best_of(work, a, plan, lines, {n: (j, *audio(j)) for n, j in leads.items()}, made_from)
+        facts["lines"] = pick
+        if a.harmony and not harm:      # every line's harmony moves with the pass that sings the line
+            c = curves[seeds[0]][1]["harm"].copy(); sung = [ln for ln in lines if str(ln["k"]) in pick]
+            for n, ln in enumerate(sung):
+                i = int(50 * (sung[n - 1]["t1"] + ln["t0"])) if n else 0; j = int(50 * (ln["t1"] + sung[n + 1]["t0"])) if n + 1 < len(sung) else len(c)
+                c[i:j] = curves[int(pick[str(ln["k"])]["pass"][1:])][1]["harm"][i:j]
+            hf = pf.with_name(f"{pf.stem}_harmony.npz"); np.savez(hf, harm=c); harm = job("harm", seeds[0], hf, {"harm": c}); convert([harm])
+    if harm: out["harm"] = audio(harm)[0]
+    return out, [c for c in plan if c["name"] in have], facts
+
+
+def best_of(work: Path, a, plan, lines, passes: dict, made_from: str):
+    """--passes: the best pass of every line, with comp.py's scoring (words count less) and joining.
+    passes = {name: (job, audio, complete chunks)} -> ({"lead", with --doubles also "double_L", "double_R"}, chunks, the choice)"""
+    vc = work / "vocal" / "vc"; takes = {}; name = f"voice_passes{a.tag}.json"; f = work / "vocal" / name
+    for n, (j, z, have) in passes.items():
+        p = vc / f"pass{a.tag}_{n}.wav"; C.write_audio(p, z, SR, "FLOAT")
+        takes[n] = {"path": p, "offset": 0.0, "chunk": None, "best": False, "id": hashlib.sha1(repr([w["out"] for w in j["all"]] + have).encode()).hexdigest()[:12],
+                    "lines": [ln["k"] for ln in lines if V.chunk_of(plan, ln["t0"])["name"] in have]}
+    takes = {n: t for n, t in takes.items() if t["lines"]}
+    if not takes: return {"lead": np.zeros(0, np.float32)}, [], {}
+    scores = K.score_takes(work, takes, lines, plan, not a.no_words, f"vocal/vc/pass_scores{a.tag}.json")
+    mean = {n: np.mean([K.total(r, WORDS) for r in q.values()]) for n, q in scores.items()}
+    takes[max(mean, key=mean.get)]["best"] = True                  # on a near tie the best pass overall: fewer joins
+    old = C.read_json(f) if f.exists() else {}; hand = {k: {**p, "take": p["pass"], "from_line": int(k)} for k, p in old.get("lines", {}).items()}
+    again = a.choose or old.get("made_from") != made_from
+    if again:
+        lost = [k for k, p in hand.items() if p.get("keep") and p["take"] not in takes]; hand = {k: p for k, p in hand.items() if p["take"] in takes}
+        if lost: print(f"  line(s) {', '.join(lost)}: the pass kept there is not in this run, chosen again")
+    pick = K.choose(lines, takes, scores, False, hand, WORDS)
+    if old and again:                                              # never lose a hand-made choice
+        C.write_json(f.with_name(f"{f.stem}_{time.strftime('%Y%m%d-%H%M%S')}.json"), old)
+        print(f"choosing the passes again{'' if a.choose else ': the take or the settings changed'} (the old choice is kept with its date)")
+    elif old:
+        new = [n for n in takes if n not in old.get("passes", [])]; pick = {**pick, **{k: p for k, p in hand.items() if k in pick}}
+        print(f"using vocal/{name} as it is" + (f"; not considered yet: {', '.join(new)} (--choose picks again)" if new else ""))
+        gone = sorted({p["take"] for p in pick.values()} - set(takes))
+        if gone: sys.exit(f"vocal/{name} uses pass {', '.join(gone)}, this run has {', '.join(takes)}: give the same --passes and --seed as before, or --choose")
+        for k, p in pick.items():                                  # the scores of the pass that is really used
+            r = scores[p["take"]].get(k, {}); p.update({q: r[q] for q in ("words", "on", "octave", "lost", "notes", "heard") if q in r})
+            if r: p["score"] = round(K.total(r, WORDS), 3)
+    K.table(pick)
+    lead = K.join(work, lines, takes, scores, pick, list(takes), f"vocal/{name}")
+    show = {k: {"text": p["text"], "pass": p["take"], **{q: v for q, v in p.items() if q not in ("text", "take", "from_line")}} for k, p in pick.items()}
+    C.write_json(f, {"how": "change a line's \"pass\" (names in \"passes\") and run convert_voice.py again with the same options; "
+                            "\"keep\": true protects it from --choose", "made_from": made_from,
+                     "passes": list(takes) if again else sorted({*old["passes"]}), "lines": show})
+    out = {"lead": lead}
+    if a.doubles:
+        rest = {k: sorted((n for n in takes if n != p["take"] and k in scores[n] and scores[n][k]["lost"] < scores[n][k]["notes"] / 2),
+                          key=lambda n: -K.total(scores[n][k], WORDS)) for k, p in pick.items()}
+        for i, side in enumerate("LR"):
+            out[f"double_{side}"] = K.join(work, lines, takes, scores, {k: {"take": r[i], "from_line": int(k)} for k, r in rest.items() if len(r) > i}, list(takes))
+            for k, r in rest.items():
+                if len(r) > i: show[k][f"double_{side}"] = r[i]
+        if not a.loose: print("  note: without --loose the doubles sing exactly the lead's pitch curve; --loose 1 makes them sound like more than one take")
+    return out, [c["name"] for c in plan if any(c["name"] in h for _, _, h in passes.values())], show
 
 
 def convert_chunks(work: Path, a, plan, want, ref: Path, src: Path, x: np.ndarray):
@@ -253,12 +350,22 @@ def main():
     ap.add_argument("--max-window-s", type=float, default=20.0, help="longest window of lyric lines")
     ap.add_argument("--strength", type=float, default=0.9, help="how far each note's centre moves to the written pitch (0-1)")
     ap.add_argument("--seed", type=int, default=1, help="another seed = another reading of the same take")
+    ap.add_argument("--loose", type=float, default=0.0, help="0-1: free the pitch movement before converting (try 1.0 when the vocal sounds mechanical)")
+    ap.add_argument("--passes", type=int, default=1, help="convert N times (seeds --seed, --seed + 1, ...) and keep the best pass of every line")
+    ap.add_argument("--choose", action="store_true", help="with --passes: choose again (lines with \"keep\": true stay)")
+    ap.add_argument("--doubles", action="store_true", help="with --passes 3 or more: also vocal/double_L.wav and double_R.wav from the passes the lead does not use")
+    ap.add_argument("--no-words", action="store_true", help="skip Whisper: choose and report by notes only")
+    ap.add_argument("--out", default="vocal/lead_user.wav", help="where the converted vocal goes, e.g. another take of the same lines for a double")
     ap.add_argument("--harmony", action="store_true", help="also convert a harmony from the same take -> vocal/harmony_user.wav")
     ap.add_argument("--plan", action="store_true", help="print the windows and stop (nothing runs in Seed-VC)")
     a = ap.parse_args()
-    if a.engine == "inference" and (a.harmony or a.plan):
-        ap.error("--harmony and --plan need the default engine (phrases)")
-    work = C.work_dir(a.work)
+    if a.engine == "inference" and (a.harmony or a.plan or a.loose or a.passes > 1):
+        ap.error("--harmony, --plan, --loose and --passes need the default engine (phrases)")
+    if not 0 <= a.loose <= 1: ap.error("--loose goes from 0 to 1")
+    if a.passes < 1: ap.error("--passes: 1 or more")
+    if a.doubles and a.passes < 3: ap.error("--doubles needs --passes 3 or more: the lead and two other readings of every line")
+    work = C.work_dir(a.work); dst = C.in_work(work, a.out)
+    a.tag = "" if dst == work / "vocal" / "lead_user.wav" else f"_{dst.stem}"
     uv = V.user_voice(work)                                   # exits unless consent is given in words
     ref = C.in_work(work, a.reference) if a.reference else work / "vocal" / "user_reference.wav"
     ref = (work / ref if not ref.is_absolute() else ref).resolve()   # absolute: Seed-VC runs in its own folder
@@ -287,16 +394,20 @@ def main():
     vc = work / "vocal" / "vc"
     if not done:
         sys.exit("nothing converted")
-    dst = work / "vocal" / "lead_user.wav"
-    C.write_audio(dst, np.stack([out["lead"]] * 2, 1), SR)
+    shown = str(dst.relative_to(work)) if dst.is_relative_to(work) else str(dst)
+    clicks = {dst.name: V.write_vocal(dst, out["lead"], SR)}
     if "harm" in out:
-        C.write_audio(work / "vocal" / "harmony_user.wav", np.stack([out["harm"]] * 2, 1), SR)
+        clicks["harmony_user.wav"] = V.write_vocal(work / "vocal" / "harmony_user.wav", out["harm"], SR)
         print("wrote vocal/harmony_user.wav (mix it with mix_vocal.py --harmony vocal/harmony_user.wav)")
+    if "double_L" in out:
+        for k in ("double_L", "double_R"): clicks[f"{k}.wav"] = V.write_vocal(work / "vocal" / f"{k}.wav", out[k], SR)
+        print("wrote vocal/double_L.wav and double_R.wav (mix_vocal.py --doubles vocal/double_L.wav vocal/double_R.wav)")
     missing = [c["name"] for c in plan if c not in done]
-    print(f"wrote vocal/lead_user.wav ({len(done)} chunk(s){'; not yet converted: ' + ','.join(missing) if missing else ''})")
+    print(f"wrote {shown} ({len(done)} chunk(s){'; not yet converted: ' + ','.join(missing) if missing else ''})")
 
     # report: is it the user's timbre, and is the singing intact?
-    rep = {"reference": ref.name, "source": a.source, "consent": uv.get("consent"), "chunks": {},
+    rep = {"reference": ref.name, "source": a.source, "out": shown, "consent": uv.get("consent"), "chunks": {},
+           **({"lines": facts.pop("lines")} if "lines" in facts else {}), "clicks_repaired_s": clicks,
            "settings": {"engine": a.engine, "steps": a.steps, "cfg": a.cfg, "f0_condition": True, **facts}}
     notes = V.lead_notes(work)
     files = {}
@@ -309,7 +420,7 @@ def main():
         for tag, path in (("ai_lead", src), ("converted", dst)):
             seg = C.read_audio(path, SR)[0][int(ch["t0"] * SR):int(ch["t1"] * SR)]
             tmp = vc / f"check_{ch['name']}_{tag}.wav"; C.write_audio(tmp, seg, SR, "PCM_16")
-            r = M.score(work, tmp, offset=ch["t0"])
+            r = M.score(work, tmp, offset=ch["t0"], words=not a.no_words)
             row[tag] = {k: r.get(k) for k in ("pitch_within_50c", "pitch_within_50c_oct", "note_coverage", "word_recall", "words_on_time",
                                               "vibrato_share", "guide_copy", "vocal_lufs")}
             mine = [n for n in notes if V.chunk_of(plan, n["t"])["name"] == ch["name"]]        # note by note: lost words, octave drops
@@ -324,8 +435,8 @@ def main():
               f"lost {n0['lost']} -> {n1['lost']}" + (f"  ({', '.join(n1['bad'][:6])})" if n1["bad"] else ""))
     if "error" in sim:
         rep["speaker_similarity_error"] = sim["error"]
-    C.write_json(work / "vocal" / "voice_report.json", rep)
-    print("wrote vocal/voice_report.json")
+    C.write_json(work / "vocal" / f"voice_report{a.tag}.json", rep)
+    print(f"wrote vocal/voice_report{a.tag}.json")
 
 
 if __name__ == "__main__":

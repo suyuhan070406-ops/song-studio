@@ -6,10 +6,12 @@
     python scripts/run.py <work> --demo-band             # band stems from the soundfont demo (no AI band)
     python scripts/run.py <work> --bright-demo --ace-model base   # a brighter demo for the AI band to copy, full model
     python scripts/run.py <work> --seeds 4 --comp        # build the lead line by line from all takes (vocal/comp.py)
+    python scripts/run.py <work> --loose 1 --passes 3 --doubles --delivery      # a more natural vocal: see references/vocals.md
     python scripts/run.py <work> --list                  # the stages and what each runs
 
 Stages that don't apply are skipped and say why: no melody means no vocal stages; no harmony sections means
-no harmony; no user_voice in song.json means no own-timbre conversion. Each stage's output goes to
+no harmony; no user_voice in song.json means no own-timbre conversion. --loose, --passes and --doubles belong to that
+conversion; --delivery (breath and grit per section) works on any lead. Each stage's output goes to
 <work>/logs/<stage>.log, and a line with its time and status is appended to <work>/log.md.
 A stage that fails stops the run; fix it and re-run with --from <that stage>. The scripts are resumable.
 """
@@ -38,6 +40,8 @@ def stages(work: Path, a) -> list[tuple[str, list[str] | None, str]]:
     sung = "vocal/lead_comp.wav" if a.comp else "vocal/lead.wav"
     raw = "vocal/lead_user.wav" if u else sung
     lead = raw.replace(".wav", "_tuned.wav") if not a.no_tune else raw
+    mixed = "vocal/lead_styled.wav" if a.delivery else lead
+    free = [*(["--loose", str(a.loose)] if a.loose else []), *(["--passes", str(a.passes)] if a.passes > 1 else []), *(["--doubles"] if a.doubles else [])]
     rig = work / "rig.json"
     layers = rig.exists() and bool(C.read_json(rig).get("score_layers"))
     seeds = ["--seeds", str(a.seeds)]
@@ -52,13 +56,15 @@ def stages(work: Path, a) -> list[tuple[str, list[str] | None, str]]:
         ("guide", [S / "vocal/guide.py", work] if v else None, "no melody in song.json"),
         ("sing", [S / "vocal/sing.py", work, *seeds] if v else None, "no melody in song.json"),
         ("comp", [S / "vocal/comp.py", work] if v and a.comp else None, "optional: --comp" if v else "no melody in song.json"),
-        ("voice", [S / "vocal/convert_voice.py", work, "--source", sung] if v and u else None,
+        ("voice", [S / "vocal/convert_voice.py", work, "--source", sung, *free] if v and u else None,
          "no vocal.user_voice with consent in song.json" if v else "no melody"),
-        ("tune", [S / "vocal/tune.py", work, "--lead", raw] if v and not a.no_tune else None,
+        # a loosened lead is meant to sit a few cents off: only what is really out of tune is moved
+        ("tune", [S / "vocal/tune.py", work, "--lead", raw, *(["--keep-cents", "20"] if a.loose and u else [])] if v and not a.no_tune else None,
          "--no-tune" if v else "no melody in song.json"),
         ("harmony", [S / "vocal/harmony.py", work, "--lead", lead] if h else None, "no section has \"harmony\": true"),
-        ("vocal_mix", [S / "mix/mix_vocal.py", work, "--lead", lead] + (["--harmony", "vocal/harmony.wav"] if h else ["--harmony", "none"])
-         if v else None, "no melody in song.json"),
+        ("delivery", [S / "vocal/delivery.py", work, "--lead", lead] if v and a.delivery else None, "optional: --delivery" if v else "no melody in song.json"),
+        ("vocal_mix", [S / "mix/mix_vocal.py", work, "--lead", mixed] + (["--harmony", "vocal/harmony.wav"] if h else ["--harmony", "none"])
+         + (["--doubles", "vocal/double_L.wav", "vocal/double_R.wav"] if a.doubles and u else []) if v else None, "no melody in song.json"),
         ("checks", "checks", ""),
         ("package", [S / "release/package.py", work, "--version", a.version, "--mixes", *(["vocal"] if v else []), "instrumental"], ""),
     ]
@@ -73,7 +79,7 @@ def checks(work: Path, spec) -> list[list[str]]:
         if (work / "mix" / m).exists():
             cmds += [[S / "check/mud.py", work, "--mix", m], [S / "check/clarity.py", work, "--mix", m]]
     if has_vocal(spec) and (work / "mix" / "vocal").exists():
-        cmds.append([S / "check/vocal_front.py", work, "--mix", "vocal"])
+        cmds += [[S / "check/vocal_front.py", work, "--mix", "vocal"], [S / "check/natural.py", work]]
         master = next((p for p in (work / "mix" / "vocal").glob("*.wav") if "pre-master" not in p.name), None)
         if master:
             cmds.append([S / "check/intelligibility.py", work, "--mix", master, "--label", "vocal"])
@@ -107,14 +113,22 @@ def main():
     ap.add_argument("--seeds", type=int, default=2, help="takes per chunk for the band and the vocal (default 2)")
     ap.add_argument("--version", default=time.strftime("v%Y%m%d-%H%M"), help="release folder version label")
     ap.add_argument("--comp", action="store_true", help="comp the lead line by line from every vocal take (use with 4+ seeds)")
+    ap.add_argument("--loose", type=float, default=0.0, help="own-timbre conversion: 0-1, a freer, less mechanical pitch movement (try 1.0)")
+    ap.add_argument("--passes", type=int, default=1, help="own-timbre conversion: convert N times, keep the best pass of every line")
+    ap.add_argument("--doubles", action="store_true", help="own-timbre conversion: two more voices in the choruses, from the passes the lead does not use (--passes 3 or more)")
+    ap.add_argument("--delivery", action="store_true", help="breath in the quiet sections and a little grit in the loud ones, on the finished lead")
     ap.add_argument("--no-tune", action="store_true", help="skip the score-informed pitch correction of the lead")
     ap.add_argument("--bright-demo", action="store_true", help="render a drier, brighter demo: the AI band copies its tone")
     ap.add_argument("--ace-model", choices=["turbo", "base"], help="require the ACE-Step server to run this model for the band")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
+    if a.doubles and a.passes < 3: ap.error("--doubles needs --passes 3 or more")
     work = C.work_dir(a.work)
     if not (work / "song.json").exists():
         sys.exit(f"{work}/song.json is missing: write it first (references/song-spec.md, templates/song.example.json)")
+    spec = C.load_spec(work)
+    if (a.loose or a.passes > 1 or a.doubles) and not (has_vocal(spec) and has_user_voice(spec)):
+        print("note: --loose, --passes and --doubles belong to the own-timbre conversion, which this song does not use")
     st = stages(work, a)
     names = [n for n, _, _ in st]
     if a.list:

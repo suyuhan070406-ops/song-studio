@@ -65,6 +65,15 @@ For compound meters (6/8, 12/8) the client sends the tempo in quarter notes.
   and let the person listen before rendering the whole song. Takes of a bright demo are named `..._n25b.wav`
   and never compete with takes of the classic demo.
 
+## Every render carries fixed electronic tones
+
+- The model's audio decoder leaves thin, motionless tones at exact multiples of 500 Hz (3000 and 4000 Hz the
+  strongest). All renders checked had them, sung takes included. Under full drums and guitars nobody notices; on a held string
+  pad, an intro or a last note the 3000 Hz tone was only about 10 dB below the whole mix: a still whistle.
+- `separate.py` takes them out of the stems (`detone.py`), so they never reach the exciter, which would copy them higher
+  up. `detone.py FILE --check` lists the tones in any file.
+- Voice conversion makes the voice anew, so a converted lead has none. A sung take used as it is can carry them.
+
 ## Render in chunks, pick the best take per chunk
 
 - A single cover of a whole long song kept the arrangement but drifted off the chords: in one case only

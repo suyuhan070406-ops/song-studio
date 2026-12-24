@@ -117,7 +117,7 @@ def build(work: Path, plan: list[dict], picks: dict) -> tuple[Path, Path]:
         raw[i:j] += v[:j - i]
         voc[i:j] += (v * V.note_gate(len(v), ch["t0"], SR, notes)[:, None])[:j - i]
     lead, ung = work / "vocal" / "lead.wav", work / "vocal" / "lead_ungated.wav"
-    C.write_audio(ung, raw, SR); C.write_audio(lead, voc, SR)
+    C.write_audio(ung, raw, SR); V.write_vocal(lead, voc, SR)
     return lead, ung
 
 

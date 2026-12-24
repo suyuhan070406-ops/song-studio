@@ -32,8 +32,9 @@ import mixlib as M
 VOCAL_TEXT = {
     "09 Lead Vocal": "The lead vocal after its chain (EQ, exciter, de-esser, two compressors, phrase leveller), at its mix level. "
                      "Mute it for the instrumental, or replace it with a real singer (melody and words: the Lead Vocal MIDI track).",
-    "10 Vocal Reverb + Echo": "Return of the vocal plate reverb and tempo-synced echo (lead and harmony). Mute together with the vocals.",
+    "10 Vocal Reverb + Echo": "Return of the vocal plate reverb and tempo-synced echo (lead, harmony, doubles, echo throws). Mute together with the vocals.",
     "11 Vocal Harmony": "The harmony vocal, same chain and level moves as the lead, under it and panned off centre.",
+    "12 Vocal Doubles": "Two other takes of the lead, far left and far right, dark and well under it, in the sections the rig names (the choruses).",
 }
 
 

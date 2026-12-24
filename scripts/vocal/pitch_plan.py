@@ -2,13 +2,14 @@
 score BEFORE the voice is made (scripts/vocal/convert_voice.py feeds it to scripts/vocal/vc_engine.py).
 
     python scripts/vocal/pitch_plan.py <work> [--source vocal/lead.wav] [--track TRACK.npz] [--strength 0.9]
-                                              [--out vocal/vc/pitch_plan_<source>.npz]
+                                              [--loose 0] [--seed 1] [--out vocal/vc/pitch_plan_<source>.npz]
 
 Reads  the take (song-aligned), score/tracks.json (lead_vocal and harmony_vocal notes), score/lyrics.json,
        score/form.json (tempo), and the engine's pitch track of the take (--track; convert_voice.py makes it).
        Without --track, WORLD's harvest alone: a quick CPU preview of the report.
 Writes the plan (.npz: t = song time every 10 ms, lead = Hz, 0 = unvoiced, harm = the harmony, own = index of the
-       note that owns the frame), the same name .json (every note), reports/pitch_plan_<source>.md (readable)
+       note that owns the frame), the same name .json (every note), reports/pitch_plan_<source>.md (readable);
+       with --loose also <plan>_loose_s<seed>.npz, the curve that is sung
 
 Why before and not after: the conversion model sings whatever pitch it is given. A detector that slips an octave
 for one note makes the new voice drop an octave there, and repairing finished audio leaves clicks. A curve can be
@@ -27,6 +28,16 @@ How:
   pitch gets the written one. A note with no sound is only reported: no pitch curve can bring a word back, take
   it from another take (scripts/vocal/comp.py).
 - The harmony is the same curve moved by the written interval, so it moves like the same singer.
+
+--loose (0-1, off by default): the take was sung after a guide, and a converter copies its pitch movement exactly, so a
+vibrato that swings like a clock stays one in the new voice. Loosening changes only the movement, after the check above:
+- the vibrato inside held notes is scaled down (at 1.0 to 35%); the first and last tenths of a second of a note keep their
+  scoop and fall
+- a slow drift (7 cents), a small offset per note (6 cents) and a fine unevenness (5 cents) are added, all standard
+  deviations at 1.0: no person holds a pitch as still as a curve does
+On one full song at 1.0: the wobble inside held notes went from 17 to 7 cents and the whole curve moved by 15 cents
+(std), so notes stay in tune. Another --seed is another reading. About 1.0 is the value to try when a vocal sounds
+mechanical; tuning it afterwards takes part of it back (run.py keeps tune.py off anything under 20 cents then).
 """
 from __future__ import annotations
 import argparse, sys
@@ -44,6 +55,7 @@ S, FP = 16000, 0.01                      # analysis rate; frame period, s (the e
 EDGE_S = 0.12                            # a glide between two notes lives this close to the change
 JUMP_S = 0.05                            # a detector's half-way readings of a jump live this close
 RAMP = np.hanning(7) / np.hanning(7).sum()                       # joins neighbouring shifts over about 40 ms
+VIBRATO, DRIFT, OFFSET, UNEVEN = 0.35, 7.0, 6.0, 5.0             # at --loose 1: share of the vibrato that stays; cents (std)
 
 
 def to_midi(f): return np.where(f > 0, 69 + 12 * np.log2(np.maximum(f, 1e-6) / 440), np.nan)
@@ -174,7 +186,8 @@ def make_plan(work: Path, src: Path, ranges, track: Path | None = None, strength
     g = np.where(np.isfinite(cur))[0]
     for u, v in zip(g, g[1:]):                                     # short holes with voice in them
         if 1 < v - u <= 12 and np.median(en[u + 1:v]) > here[u] - 22: cur[u:v] = np.linspace(cur[u], cur[v], v - u + 1)[:-1]
-    for i, w in mids.items(): rows[i]["after_cents"] = round(100 * (float(np.median(cur[w])) - rows[i]["midi"]))
+    for i, w in mids.items():                                      # a reading or two of a note may have been dropped at its edge
+        v = cur[w][np.isfinite(cur[w])]; rows[i]["after_cents"] = round(100 * (float(np.median(v)) - rows[i]["midi"])) if len(v) else None
     f = np.where(np.isfinite(cur), 440 * 2 ** ((np.nan_to_num(cur) - 69) / 12), 0.0)
     plan = {"t": t, "lead": f.astype(np.float32), "own": own}
     info = {"lag_ms": round(1000 * lag), "detectors": "the engine's (RMVPE) + WORLD harvest" if track else "WORLD harvest only (preview)"}
@@ -198,12 +211,39 @@ def make_plan(work: Path, src: Path, ranges, track: Path | None = None, strength
     return plan, rows, info
 
 
+def loosen(plan: dict, amount: float, seed: int) -> tuple[dict, dict]:
+    """the plan with freer movement (see --loose above) -> (new plan, facts). The harmony is moved by the same cents as the
+    lead. The random part depends only on the seed, the song's length and the note's number, so correcting one note does not change
+    the others."""
+    rng = np.random.default_rng(seed); f, own = plan["lead"].astype(np.float64), plan["own"]; n = len(f)
+    c = 100 * to_midi(f); win = lambda k: np.hanning(k) / np.hanning(k).sum()
+    offs = rng.normal(0, 1, max(0, int(own.max(initial=-1)) + 1)) * OFFSET * amount
+
+    def wander(slower_than_hz, cents):                              # smooth random movement of this size
+        q = win(2 * int(0.5 / FP / slower_than_hz) + 3); y = np.convolve(rng.normal(0, 1, n + 2 * len(q)), q, "same")[len(q):-len(q)]
+        return y / (y.std() + 1e-12) * cents
+    move = np.convolve(np.where(own >= 0, offs[own] if len(offs) else 0.0, 0.0), win(9), "same") + wander(1.6, DRIFT * amount) + wander(14, UNEVEN * amount)
+    slow, was, now = win(37), [], []
+    for i in range(len(offs)):
+        w = np.where((own == i) & np.isfinite(c))[0]
+        if len(w) < 40 or w[-1] - w[0] > len(w) + 12: continue       # under 0.4 s, or full of holes: no vibrato to speak of
+        z = np.interp(np.arange(w[0], w[-1] + 1), w, c[w]); m = len(z); k = np.arange(m)
+        r = z - np.convolve(np.pad(z, 18, mode="reflect", reflect_type="odd"), slow, "valid")      # what moves faster than about 3 Hz
+        inside = np.minimum(np.clip((k - 10) / 8, 0, 1), np.clip((m - 9 - k) / 8, 0, 1))
+        cut = -(1 - VIBRATO) * amount * inside * r; move[w[0]:w[-1] + 1] += cut
+        was.append(r[15:-12].std()); now.append((r + cut)[15:-12].std())
+    new = {**plan, **{k: np.where(plan[k] > 0, plan[k] * 2 ** (move / 1200), 0).astype(np.float32) for k in ("lead", "harm") if k in plan}}
+    med = lambda v: round(float(np.median(v)), 1) if v else None
+    return new, {"amount": amount, "seed": seed, "held_notes": len(was), "wobble_cents": [med(was), med(now)],
+                 "moved_cents_std": round(float(move[f > 0].std()), 1) if (f > 0).any() else 0.0}
+
+
 def report(src_name: str, rows: list[dict], info: dict, strength: float) -> tuple[str, str]:
     """(one-line summary, the readable report)"""
     from librosa import midi_to_note
     at = lambda r: f"line {r['line']}, {r['t']:.2f} s, \"{r['syl']}\" ({midi_to_note(r['midi'], unicode=False)})"
     meas = [r for r in rows if r["off_cents"] is not None]
-    med = lambda k: round(float(np.median([abs(r[k]) for r in meas]))) if meas else None
+    med = lambda k: round(float(np.median([abs(r[k]) for r in meas if r[k] is not None] or [0])))
     octv = [r for r in rows if r["octave"]]; put = [r for r in rows if r["what"] in ("set", "filled")]
     gone = [r for r in rows if r["what"] == "no sound"]
     line = (f"{len(rows)} notes, singer {info['lag_ms']:+d} ms, median {med('off_cents')} -> {med('after_cents')} cents off; octave slips "
@@ -219,14 +259,21 @@ def report(src_name: str, rows: list[dict], info: dict, strength: float) -> tupl
     return line, "\n".join(md)
 
 
-def write_plan(work: Path, src: Path, out: Path, ranges, track=None, strength=0.9) -> tuple[dict, list[dict]]:
+def write_plan(work: Path, src: Path, out: Path, ranges, track=None, strength=0.9, loose=0.0, seeds=(1,)) -> tuple[dict, list[dict]]:
+    """-> ({seed: (file, plan)}, one row per note). Without loosening every seed sings the same curve."""
     plan, rows, info = make_plan(work, src, ranges, track, strength)
     out.parent.mkdir(parents=True, exist_ok=True); np.savez(out, **plan)
-    C.write_json(out.with_suffix(".json"), {"source": src.name, **info, "strength": strength, "notes": rows})
+    curves, facts = {s: (out, plan) for s in seeds}, []
+    if loose:
+        for s in seeds:
+            p, r = loosen(plan, loose, s); curves[s] = (out.with_name(f"{out.stem}_loose_s{s}.npz"), p); np.savez(curves[s][0], **p); facts.append(r)
+    C.write_json(out.with_suffix(".json"), {"source": src.name, **info, "strength": strength, "loosened": facts, "notes": rows})
     line, md = report(src.name, rows, info, strength)
-    rep = C.sub(work, "reports") / f"pitch_plan_{src.stem}.md"; rep.write_text(md)
-    print(f"pitch plan: {line}\n  -> {rep.relative_to(work)}")
-    return plan, rows
+    say = [f"loosened {r['amount']:g} (seed {r['seed']}): {r['held_notes']} held notes, wobble {r['wobble_cents'][0]} -> {r['wobble_cents'][1]} cents, "
+           f"the curve moved by {r['moved_cents_std']} cents (std)" for r in facts]
+    rep = C.sub(work, "reports") / f"pitch_plan_{src.stem}.md"; rep.write_text(md + ("\n## Loosened\n\n" + "\n".join(f"- {x}" for x in say) + "\n" if say else ""))
+    print("\n  ".join([f"pitch plan: {line}", *say, f"-> {rep.relative_to(work)}"]))
+    return curves, rows
 
 
 def main():
@@ -235,13 +282,16 @@ def main():
     ap.add_argument("--source", default="vocal/lead.wav", help="the take, song-aligned")
     ap.add_argument("--track", help="the engine's pitch track (.npz) of this take (default: WORLD only)")
     ap.add_argument("--strength", type=float, default=0.9, help="how far each note's centre moves to the written pitch (0-1)")
+    ap.add_argument("--loose", type=float, default=0.0, help="0-1: freer, less mechanical pitch movement (try 1.0)")
+    ap.add_argument("--seed", type=int, default=1, help="with --loose: another seed = another reading")
     ap.add_argument("--out", help="default vocal/vc/pitch_plan_<source>.npz")
     a = ap.parse_args()
+    if not 0 <= a.loose <= 1: ap.error("--loose goes from 0 to 1")
     work = C.work_dir(a.work); src = C.in_work(work, a.source)
     if not src.exists(): sys.exit(f"no {a.source}: run scripts/vocal/sing.py first")
     out = C.in_work(work, a.out) if a.out else work / "vocal" / "vc" / f"pitch_plan_{src.stem}.npz"
     wins = V.line_windows(V.phrases(V.lead_notes(work)), V.load_mono(src, V.SR), V.SR)
-    write_plan(work, src, out, track_ranges(wins), C.in_work(work, a.track) if a.track else None, a.strength)
+    write_plan(work, src, out, track_ranges(wins), C.in_work(work, a.track) if a.track else None, a.strength, a.loose, (a.seed,))
 
 
 if __name__ == "__main__":

@@ -21,7 +21,8 @@ ONE WORK FOLDER PER SONG (never inside the skill folder):
                                       (stems/source.json says where they came from: "demo" or the AI band;
                                       stems/score_layers/ holds parts re-played from the score, see rig.json)
     <work>/vocal/                     guide.wav, takes/, lead.wav (AI lead, gated to the notes),
-                                      lead_user.wav (converted to the user's own timbre), harmony.wav
+                                      lead_user.wav (converted to the user's own timbre), harmony.wav,
+                                      lead_styled.wav (delivery: breath, grit), double_L.wav + double_R.wav (optional)
     <work>/mix/<name>/                master: "<Title>.wav/.mp3" for the mix named "vocal", "<Title> (<name>).wav/.mp3"
                                       for any other (e.g. instrumental); stems (as mixed)/, mix (pre-master).wav,
                                       loudness_report.json
@@ -47,7 +48,7 @@ TRACKS FORMAT (score/tracks.json, written by arrange.py):
 STEM GROUPS: spec["stems"] = [{"name": "01 Clean Guitar", "roles": ["clean_guitar"]}, ...] (a group may list
 "tracks": [track names] instead of, or as well as, "roles"); the band is separated into exactly these files in
 <work>/stems/. Default: DEFAULT_STEMS below. Vocals are never a band stem: the mix stage adds
-"09 Lead Vocal", "10 Vocal Reverb + Echo" and "11 Vocal Harmony" to its "stems (as mixed)".
+"09 Lead Vocal", "10 Vocal Reverb + Echo", "11 Vocal Harmony" and "12 Vocal Doubles" to its "stems (as mixed)".
 """
 from __future__ import annotations
 import json, os, sys

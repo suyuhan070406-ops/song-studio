@@ -80,7 +80,7 @@ python scripts/score/render_demo.py $W --bright   # optional: a drier, brighter 
 python scripts/band/ace_server.py                       # starts (or reuses) the ACE-Step API in the background; --check, --stop
                                                         # --model base: the full model (use it with a --bright demo)
 python scripts/band/render_band.py $W --seeds 2         # covers of the demo, per chunk, best take per chunk
-python scripts/band/separate.py $W                      # Demucs + score-informed split -> stems/
+python scripts/band/separate.py $W                      # Demucs + score-informed split -> stems/, fixed tones of the render removed
 python scripts/check/chords.py $W                      # are the written chords heard? (band take; --audio FILE for another)
 ```
 
@@ -114,8 +114,23 @@ python scripts/vocal/tune.py $W --lead vocal/lead_user.wav  # note centres onto 
 python scripts/vocal/harmony.py $W --lead vocal/lead_user_tuned.wav   # if the spec has harmony sections
 python scripts/mix/mix_vocal.py $W --lead vocal/lead_user_tuned.wav --harmony vocal/harmony.wav
 python scripts/check/vocal_front.py $W --mix vocal          # in front of the band, or blended in?
+python scripts/check/natural.py $W --reference              # human or synthetic? the lead of the mix against their own recording
 python scripts/check/intelligibility.py $W --mix "$W/mix/vocal/<Title>.wav" --label vocal
 ```
+
+If the vocal sounds mechanical (`references/vocals.md` has the why), the same steps with more care:
+
+```bash
+python scripts/vocal/convert_voice.py $W --loose 1 --passes 3 --doubles   # freer pitch, best pass per line, two doubles
+python scripts/vocal/tune.py $W --lead vocal/lead_user.wav --keep-cents 20   # only what is really off, or skip it
+python scripts/vocal/harmony.py $W --lead vocal/lead_user_tuned.wav
+python scripts/vocal/delivery.py $W --lead vocal/lead_user_tuned.wav      # breath and grit per section -> lead_styled.wav
+python scripts/mix/mix_vocal.py $W --lead vocal/lead_styled.wav --harmony vocal/harmony.wav --doubles vocal/double_L.wav vocal/double_R.wav
+```
+
+`run.py $W --from voice --loose 1 --passes 3 --doubles --delivery` runs exactly this. Three passes take three times as
+long as one: do it overnight, and hear the quick part first: `run.py $W --from delivery --to vocal_mix
+--delivery` takes a minute.
 
 - Pitch on the notes and words on time are measured per take (`vocal/pick.json`).
 - Words heard in the finished mix is the number that matters: about ±3 points is noise.

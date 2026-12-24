@@ -4,12 +4,12 @@ voice sings, per section and overall.
     python scripts/check/vocal_front.py <work> --mix vocal [--label NAME]
     python scripts/check/vocal_front.py <work> --stems DIR      # any folder with the same stem names
 
-Reads  <stems>/09 Lead Vocal.wav, 10 Vocal Reverb + Echo.wav, 11 Vocal Harmony.wav (if present) and every
+Reads  <stems>/09 Lead Vocal.wav, 10 Vocal Reverb + Echo.wav, 11 Vocal Harmony.wav, 12 Vocal Doubles.wav (if present) and every
        other stem as the band; score/form.json for the sections
 Writes reports/vocal_front_<label>.json
 
 What the numbers mean (singing frames only: 50 ms frames where the lead is within 35 dB of its peak)
-- vocal_minus_band_lu: loudness of the voice (lead + harmony) minus the band. Rock mixes that sound
+- vocal_minus_band_lu: loudness of the voice (lead + harmony + doubles) minus the band. Rock mixes that sound
   "blended" sit around +1 to +2; a voice clearly in front sits about +3 to +5.
 - unmasked_share: share of singing frames in which the voice is louder than the band inside 1-4 kHz, where
   consonants and the sense of "presence" live. Under ~50% the band covers the words much of the time;
@@ -61,7 +61,8 @@ def measure(stems_dir: Path, form: C.Form | None) -> dict:
     if not lead_k: sys.exit(f"no 'Lead Vocal' stem in {stems_dir}")
     fx_k = next((k for k in files if "reverb" in k.lower() or "echo" in k.lower()), None)
     harm_k = next((k for k in files if "harmony" in k.lower()), None)
-    band_k = [k for k in files if k not in (lead_k, fx_k, harm_k)]
+    dbl_k = next((k for k in files if "doubles" in k.lower()), None)
+    band_k = [k for k in files if k not in (lead_k, fx_k, harm_k, dbl_k)]
     lead, sr = C.read_audio(files[lead_k], SR)
     n = len(lead)
     def load(k):
@@ -70,7 +71,7 @@ def measure(stems_dir: Path, form: C.Form | None) -> dict:
     harm = load(harm_k) if harm_k else np.zeros_like(lead)
     fx = load(fx_k) if fx_k else np.zeros_like(lead)
     bnd = sum(load(k) for k in band_k)
-    voice = lead + harm
+    voice = lead + harm + (load(dbl_k) if dbl_k else 0)
     lm = lead.mean(1)
     ldb = frames_db(lm, sr)
     sing = ldb > ldb.max() - 35
@@ -95,7 +96,7 @@ def measure(stems_dir: Path, form: C.Form | None) -> dict:
                 "presence_margin_db": round(float(np.median(d)), 1),
                 "band_mid_share_1_4k": round(float(np.sum(pm) / (np.sum(pm) + np.sum(ps) + 1e-20)), 3),
                 "vocal_range_db": round(float(np.percentile(sel, 90) - np.percentile(sel, 10)), 1) if len(sel) > 5 else None}
-    rep = {"stems": str(stems_dir), "lead": lead_k, "harmony": harm_k, "fx": fx_k, "band": band_k,
+    rep = {"stems": str(stems_dir), "lead": lead_k, "harmony": harm_k, "doubles": dbl_k, "fx": fx_k, "band": band_k,
            "overall": stats(sing)}
     if fx_k:
         rep["fx_minus_dry_db"] = round(float(10 * np.log10(np.mean(fx ** 2) + 1e-20) - 10 * np.log10(np.mean(lead ** 2) + 1e-20)), 1)

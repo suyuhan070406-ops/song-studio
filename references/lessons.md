@@ -10,7 +10,7 @@ Things that cost hours, or the whole result, when making songs end to end with a
   with the time. Start it in the background and report when it finishes. Don't make the person wait for
   each step.
 - **Know the slow steps:**
-  - a voice conversion takes about 30 s per second of audio;
+  - a voice conversion takes about 30 s per second of audio, and `--passes 3` three times that;
   - band renders take a few minutes per chunk and seed;
   - Whisper checks take about a minute per mix;
   - everything else takes seconds.
@@ -44,6 +44,22 @@ Things that cost hours, or the whole result, when making songs end to end with a
 - **New defaults reach old songs.** A key missing from a song's `rig.json` is filled from the default, so a
   re-mix after a skill update can change. Note it in the song's log, and pin values when an old mix must stay.
 
+- **Send in reviewers who don't know your conclusion.** After weeks of work on one mix, four fresh reviewers (faults, voice,
+  tone, arrangement), each told only what the person wants, found in half an hour what every earlier pass had missed: a
+  still electronic whistle in the band render, a held word cut off by the gate, two notes that dropped an octave
+  halfway, a chorus voice compressed until every syllable was equally loud.
+- **Then have each finding re-measured and the fix tried on an excerpt.** About half of the proposed fixes were too strong,
+  and several did nothing a listener would hear (a bass layer under a full guitar wall, quiet sampled drums). Ask the
+  verifier for the size of the change, and accept "leave it" as an answer.
+- **Render the lossy step more than once.** Two conversions of the same take, only the seed changed, kept 53% and 89% of the
+  words of a hard passage. One render says little about a setting: compare settings over several seeds, and choose the
+  best per line for the song.
+- **Clear and natural pull apart.** The synthetic guide's own words, sent through the voice conversion, were easier to
+  understand than the sung takes and sounded less like a person: flatter, less breath. Ask which one the person wants
+  before optimising a words-heard score.
+- **Too little material cannot be metered.** A level, a pitch centre or a word score from under a second of voice is chance.
+  Let such a stretch follow its neighbour (a pickup takes the next section's gain).
+
 ## Versions and files
 
 - **One folder per version.** Never overwrite a delivered version. The person may prefer the older one, and
@@ -63,8 +79,13 @@ Things that cost hours, or the whole result, when making songs end to end with a
 - **Translate their words into knobs:**
   - "blurred" turned out to mean octaves fighting in late sections;
   - "AI voice" turned out to mean template vibrato and boxy tone;
+  - "mechanical" turned out to mean clock-like vibrato, no breath, one tone for the whole song, every syllable equally
+    loud, and a fixed whistle in the band that had nothing to do with the voice (`scripts/band/detone.py`);
   - "doesn't explode" turned out to mean the master flattening the arc.
   Write each one down in the log.
+- **A named singer is a style reference, not a voice.** "Like that singer" becomes delivery (close, breathy, strained),
+  layering (doubles, harmony) and mix (dry, far, echo). Never imitate a real singer's voice, and never put an artist's name
+  into a generator prompt.
 - **Respect decisions.** Once they say "keep the lyrics", stop proposing lyric changes.
 - **Keep the instrumental a first-class deliverable.** People often sing over it themselves, or take it to
   another tool.

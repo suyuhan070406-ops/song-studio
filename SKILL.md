@@ -20,7 +20,7 @@ Every stage leaves files in the song's work folder, so the work can stop and res
 2. **Voices:**
    - Only the person's own voice, from their own recording, with consent written in `song.json`.
    - Never a real singer's voice. Never artist or band names in any generator prompt: describe the sound
-     instead.
+     instead. "Like that singer" means delivery, layering and mix, never an imitation of the voice.
 3. **Original words and melodies.** Learn from the songs the person loves; never reuse their lines.
 4. **One folder per delivered version.**
    - Never overwrite a version.
@@ -50,16 +50,17 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 | 2 | score | `scripts/score/arrange.py` | `score/` (form, tracks, lyrics, MIDI, melody sheet), `reports/prosody.md` |
 | 3 | demo | `scripts/score/render_demo.py` (`--bright`: the band copies the demo's tone) | `demo/` (one stem per part, demo mix, instrumental demo) |
 | 4 | AI band | `scripts/band/ace_server.py` (`--model base` only with a `--bright` demo), `scripts/band/render_band.py` | `band/band_take.wav`, `band/pick.json` |
-| 5 | stems | `scripts/band/separate.py` (or `stems_from_demo.py`, no AI) | `stems/NN <Stem>.wav` |
+| 5 | stems, without the render's fixed electronic tones | `scripts/band/separate.py` (runs `detone.py`; or `stems_from_demo.py`, no AI) | `stems/NN <Stem>.wav` |
 | 6 | band mix (rig `clarity` on by default; its air only on a dull take) | `scripts/mix/master_band.py` (+ `score_layers.py`) with `rig.json` | `mix/instrumental/` |
 | 7 | guide vocal | `scripts/vocal/guide.py` | `vocal/guide.wav` |
 | 8 | AI vocal | `scripts/vocal/sing.py` | `vocal/lead.wav`, `vocal/pick.json` |
 | 8b | comp (optional): the best take of every line | `scripts/vocal/comp.py` | `vocal/lead_comp.wav`, `vocal/comp.json` (edit by hand) |
-| 9 | own timbre (optional): whole phrases, pitch checked first | `scripts/vocal/prepare_reference.py`, `scripts/vocal/convert_voice.py` (runs `pitch_plan.py`, `vc_engine.py`) | `vocal/lead_user.wav`, `reports/pitch_plan_*.md` |
+| 9 | own timbre (optional): whole phrases, pitch checked first; `--loose 1 --passes 3` for a vocal that isn't mechanical | `scripts/vocal/prepare_reference.py`, `scripts/vocal/convert_voice.py` (runs `pitch_plan.py`, `vc_engine.py`) | `vocal/lead_user.wav`, `reports/pitch_plan_*.md`, `vocal/voice_passes.json` (edit by hand) |
 | 10 | pitch | `scripts/vocal/tune.py` (note centres onto the score, formants kept) | `vocal/*_tuned.wav`, `reports/tune_*.json` |
 | 11 | harmony (optional) | `scripts/vocal/harmony.py` | `vocal/harmony.wav` |
-| 12 | vocal mix + master (voice in front: rig `vocal.front`) | `scripts/mix/mix_vocal.py` | `mix/vocal/` |
-| 13 | checks | `scripts/check/{chords,mud,clarity,vocal_front,intelligibility,compare}.py` | `reports/` |
+| 11b | delivery (optional): breath in the verses, a little grit in the choruses | `scripts/vocal/delivery.py` | `vocal/lead_styled.wav` |
+| 12 | vocal mix + master (voice in front: rig `vocal.front`; `--doubles` in the choruses, echo `throws`) | `scripts/mix/mix_vocal.py` | `mix/vocal/` |
+| 13 | checks | `scripts/check/{chords,mud,clarity,vocal_front,natural,intelligibility,compare}.py` | `reports/` |
 | 14 | deliver | `scripts/release/package.py` (+ `dawproject.py`) | `release/<Title> <version>/` |
 
 - `python scripts/run.py <work> --from <stage> --to <stage>` runs a range of stages in order, under
@@ -86,6 +87,8 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 5. **Vocal.**
    - Make the expressive guide, then the AI sing. If takes fail in different lines, comp them (`comp.py`).
      Convert to their timbre only with consent.
+   - If it sounds mechanical: `run.py --loose 1 --passes 3 --doubles --delivery` (`references/vocals.md`), and measure it
+     with `check/natural.py`.
    - Tune the note centres, add harmony from the tuned lead, then the vocal mix.
    - Check that the voice sits in front (`vocal_front.py`) and how many words come through
      (`references/vocals.md`, `references/mixing.md`).
@@ -115,7 +118,7 @@ Don't paste logs.
 - `references/songwriting.md`: lyrics, prosody, melody, hooks, harmony, form
 - `references/arrangement.md`: parts, soft-loud, register, drums, guitars, arranging for a generator
 - `references/ace-step.md`: generator settings that work on a Mac, chunking, captions, the AI singer
-- `references/vocals.md`: guide, expressive gestures, comping, own-timbre conversion, harmony
+- `references/vocals.md`: guide, expressive gestures, comping, own-timbre conversion, natural delivery, harmony
 - `references/mixing.md`: measured mix problems and their fixes
 - `references/rig.md`: every knob in `rig.json`, and how a real band would set it
 - `references/measurements.md`: each check, its noise, its ceiling, and how to report it honestly
