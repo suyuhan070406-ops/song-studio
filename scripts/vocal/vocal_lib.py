@@ -7,6 +7,7 @@ What lives here:
   the lyric facts from score/lyrics.json: stressed, first / last note of its lyric line, which line
 - grouping of syllables into words ("MORN-" + "ing" -> "morning")
 - the vocal chunk plan: which stretches of the song are sung, grouped into pieces the audio model can cover
+- the lyric lines as phrases, the quietest place to cut between two of them, and windows of whole lines
 - the note gate: silence everything that is not near a written note
 - Demucs vocal separation (run with common.DEMUCS_PY) and Whisper words (mlx_whisper)
 - keep_awake(): stop the Mac from sleeping during a long job
@@ -160,9 +161,105 @@ def chunk_plan(work: Path, max_s: float = 90.0, gap_bars: float = 2.0) -> list[d
     return chunks
 
 
+def plan_of(work: Path) -> list[dict]:
+    """the chunk plan the takes were sung with (vocal/pick.json), else a fresh one"""
+    pk = Path(work) / "vocal" / "pick.json"
+    return C.read_json(pk)["plan"] if pk.exists() else chunk_plan(work)
+
+
+def chunk_of(plan: list[dict], t: float) -> dict:
+    """the chunk that sings the line starting at t: the last one whose first note is not after t. (Not t0/t1: a
+    chunk starts a bar early, so its first bar can still hold the previous chunk's last line.)"""
+    return next((c for c in reversed(plan) if c["first_note_s"] <= t + 1e-3), plan[0])
+
+
 def chunk_words(notes: list[dict], t0: float, t1: float) -> list[tuple[str, float]]:
     """written words whose first note starts inside [t0, t1): [(word, start s), ...]"""
     return [(w, ns[0]["t"]) for w, ns in words_of(notes) if t0 <= ns[0]["t"] < t1]
+
+
+# ------------------------------------------------------------------ lines, quiet cuts, windows
+def phrases(notes: list[dict]) -> list[dict]:
+    """the lead notes grouped into lyric lines (without lyrics: into phrases, split at the rests):
+    [{"k" (line number from 1), "notes", "t0", "t1" (s: first onset, end of the last note), "text"}]"""
+    out = []
+    for n in notes:
+        if n["first"] or not out:
+            out.append({"k": len(out) + 1, "notes": []})
+        out[-1]["notes"].append(n)
+    for p in out:
+        p["t0"] = p["notes"][0]["t"]; p["t1"] = max(n["t"] + n["d"] for n in p["notes"])
+        p["text"] = " ".join(w for w, _ in words_of(p["notes"]))
+    return out
+
+
+def cut_range(end: float, start: float) -> tuple[float, float]:
+    """where to look for the cut between a line that ends at `end` and the next one starting at `start`. With a
+    rest between them: inside it, clear of the last word's release and of the next consonant. Without one: just
+    before the next onset, where the consonant is."""
+    if start - end >= 0.3:
+        return end + 0.1, start - 0.1
+    return start - 0.16, start + 0.03
+
+
+def quietest(lo: float, hi: float, sr: int, *tracks) -> tuple[float, float]:
+    """the quietest 20 ms in [lo, hi] s, on a 10 ms grid, over one or more (mono audio, time of its first sample,
+    gain) -> (time, level in dBFS). Several equally quiet places (digital silence): the one nearest the middle."""
+    best, h = None, int(0.01 * sr)
+    for g in range(math.ceil(lo * 100 - 1e-6), math.floor(hi * 100 + 1e-6) + 1):
+        e = 1e-12
+        for y, off, gain in tracks:
+            i = int(round((g / 100 - off) * sr)); z = y[max(0, i - h):max(0, i + h)]
+            if len(z): e += gain ** 2 * float(np.mean(np.square(z, dtype=np.float64)))
+        db = 10 * math.log10(e); key = (round(db), abs(g / 100 - (lo + hi) / 2))
+        if best is None or key < best[0]: best = (key, g / 100, db)
+    return (best[1], best[2]) if best else (round((lo + hi) / 2, 2), 0.0)
+
+
+def split_long(line: dict, max_s: float) -> list[dict]:
+    """a line longer than max_s, split at its longest rest (the one nearest the middle) until every piece fits"""
+    ns = line["notes"]
+    if line["t1"] - line["t0"] <= max_s or len(ns) < 2:
+        return [line]
+    mid = (line["t0"] + line["t1"]) / 2
+    i = max(range(1, len(ns)), key=lambda i: (round(ns[i]["t"] - ns[i - 1]["t"] - ns[i - 1]["d"], 2), -abs(ns[i]["t"] - mid)))
+    part = lambda q: {**line, "notes": q, "t0": q[0]["t"], "t1": max(n["t"] + n["d"] for n in q)}
+    return split_long(part(ns[:i]), max_s) + split_long(part(ns[i:]), max_s)
+
+
+def line_windows(lines: list[dict], y: np.ndarray, sr: int, max_s: float = 20.0, rest_s: float = 2.5,
+                 pre: float = 0.35, post: float = 0.6, lap: float = 0.02) -> list[dict]:
+    """whole lines grouped into windows of at most max_s s, for a model that works on one stretch at a time.
+    y = the take (mono, from song time 0). Lines may carry a "group" (any value): a window never mixes two groups.
+    -> [{"t0", "t1", "lines": [line numbers], "group"}]
+
+    Why whole lines: every window edge is a seam where the model starts again without context. A seam inside a
+    word can swallow the word; a seam in the rest between two lines is not heard. So: as few windows as fit, cut
+    where the take is quietest (a loud cut costs as much as two more windows), never across a rest of rest_s or
+    more (converting silence is wasted time), and no very short window if a neighbour can take the line (little
+    context). Windows that meet at a cut overlap by `lap` s for the crossfade."""
+    U = [u for ln in lines for u in split_long(ln, max_s - pre - post)]
+    if not U: return []
+    s0 = [max(0.0, round(u["t0"] - pre, 2)) for u in U]; s1 = [round(u["t1"] + post, 2) for u in U]
+    a = np.abs(y); loud = 20 * math.log10(float(np.percentile(a[a > 1e-4], 90)) + 1e-9) if (a > 1e-4).any() else 0.0
+    cost, force = [0.0] * len(U), [True] + [False] * (len(U) - 1)
+    for i in range(1, len(U)):
+        gap = U[i]["t0"] - U[i - 1]["t1"]; force[i] = gap >= rest_s or U[i].get("group") != U[i - 1].get("group")
+        if gap < pre + post:                                       # no room for two free edges: one shared cut
+            t, db = quietest(*cut_range(U[i - 1]["t1"], U[i]["t0"]), sr, (y, 0.0, 1.0))
+            s1[i - 1], s0[i] = round(t + lap / 2, 3), round(t - lap / 2, 3)
+            cost[i] = 2.0 * float(np.clip((db - loud + 45) / 45, 0, 1))
+    best = [(0.0, 0)] + [(math.inf, 0)] * len(U)                   # best[j] = (cost of units 0..j-1, start of the last window)
+    for j in range(1, len(U) + 1):
+        for i in range(j - 1, -1, -1):
+            d = s1[j - 1] - s0[i]
+            if i < j - 1 and (d > max_s or force[i + 1]): break
+            c = best[i][0] + 1 + cost[i] + 0.5 * max(0.0, 1 - d / 5)
+            if c < best[j][0]: best[j] = (c, i)
+    out, j = [], len(U)
+    while j:
+        i = best[j][1]; out.append({"t0": s0[i], "t1": s1[j - 1], "lines": sorted({u["k"] for u in U[i:j]}), "group": U[i].get("group")}); j = i
+    return out[::-1]
 
 
 # ------------------------------------------------------------------ the note gate
@@ -209,14 +306,14 @@ def separate_vocals(wav: Path, out_wav: Path, device: str = "cpu") -> Path:
     return out_wav
 
 
-def whisper(y16: np.ndarray, word_timestamps: bool = True) -> tuple[str, list[tuple[str, float]]]:
+def whisper(y16: np.ndarray, word_timestamps: bool = True, **kw) -> tuple[str, list[tuple[str, float]]]:
     """mlx_whisper on 16 kHz mono audio -> (text, [(clean word, start s), ...]). English, no conditioning on
-    earlier text (that is what makes Whisper loop on long instrumental stretches)."""
+    earlier text (that is what makes Whisper loop on long instrumental stretches). kw: other transcribe options."""
     import mlx_whisper
     if len(y16) < 16000 * 0.5 or not np.any(np.abs(y16) > 1e-4):
         return "", []
     r = mlx_whisper.transcribe(np.ascontiguousarray(y16, dtype=np.float32), path_or_hf_repo=WHISPER, language="en",
-                               condition_on_previous_text=False, word_timestamps=word_timestamps)
+                               condition_on_previous_text=False, word_timestamps=word_timestamps, **kw)
     heard = [(clean_word(w["word"]), float(w["start"])) for s in r.get("segments", []) for w in s.get("words", [])]
     return r.get("text", "").strip(), [h for h in heard if h[0]]
 

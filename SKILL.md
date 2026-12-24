@@ -54,7 +54,8 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 | 6 | band mix (rig `clarity` on by default; its air only on a dull take) | `scripts/mix/master_band.py` (+ `score_layers.py`) with `rig.json` | `mix/instrumental/` |
 | 7 | guide vocal | `scripts/vocal/guide.py` | `vocal/guide.wav` |
 | 8 | AI vocal | `scripts/vocal/sing.py` | `vocal/lead.wav`, `vocal/pick.json` |
-| 9 | own timbre (optional) | `scripts/vocal/prepare_reference.py`, `scripts/vocal/convert_voice.py` | `vocal/lead_user.wav` |
+| 8b | comp (optional): the best take of every line | `scripts/vocal/comp.py` | `vocal/lead_comp.wav`, `vocal/comp.json` (edit by hand) |
+| 9 | own timbre (optional): whole phrases, pitch checked first | `scripts/vocal/prepare_reference.py`, `scripts/vocal/convert_voice.py` (runs `pitch_plan.py`, `vc_engine.py`) | `vocal/lead_user.wav`, `reports/pitch_plan_*.md` |
 | 10 | pitch | `scripts/vocal/tune.py` (note centres onto the score, formants kept) | `vocal/*_tuned.wav`, `reports/tune_*.json` |
 | 11 | harmony (optional) | `scripts/vocal/harmony.py` | `vocal/harmony.wav` |
 | 12 | vocal mix + master (voice in front: rig `vocal.front`) | `scripts/mix/mix_vocal.py` | `mix/vocal/` |
@@ -83,7 +84,8 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
    - Mix with the rig; check mud, clarity, section contrasts and the climax.
    - See `references/arrangement.md` and `references/mixing.md`. The knobs are in `references/rig.md`.
 5. **Vocal.**
-   - Make the expressive guide, then the AI sing. Convert to their timbre only with consent.
+   - Make the expressive guide, then the AI sing. If takes fail in different lines, comp them (`comp.py`).
+     Convert to their timbre only with consent.
    - Tune the note centres, add harmony from the tuned lead, then the vocal mix.
    - Check that the voice sits in front (`vocal_front.py`) and how many words come through
      (`references/vocals.md`, `references/mixing.md`).
@@ -113,7 +115,7 @@ Don't paste logs.
 - `references/songwriting.md`: lyrics, prosody, melody, hooks, harmony, form
 - `references/arrangement.md`: parts, soft-loud, register, drums, guitars, arranging for a generator
 - `references/ace-step.md`: generator settings that work on a Mac, chunking, captions, the AI singer
-- `references/vocals.md`: guide, expressive gestures, own-timbre conversion, harmony
+- `references/vocals.md`: guide, expressive gestures, comping, own-timbre conversion, harmony
 - `references/mixing.md`: measured mix problems and their fixes
 - `references/rig.md`: every knob in `rig.json`, and how a real band would set it
 - `references/measurements.md`: each check, its noise, its ceiling, and how to report it honestly

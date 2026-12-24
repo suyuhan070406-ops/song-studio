@@ -5,6 +5,7 @@
     python scripts/run.py <work> --only vocal_mix
     python scripts/run.py <work> --demo-band             # band stems from the soundfont demo (no AI band)
     python scripts/run.py <work> --bright-demo --ace-model base   # a brighter demo for the AI band to copy, full model
+    python scripts/run.py <work> --seeds 4 --comp        # build the lead line by line from all takes (vocal/comp.py)
     python scripts/run.py <work> --list                  # the stages and what each runs
 
 Stages that don't apply are skipped and say why: no melody means no vocal stages; no harmony sections means
@@ -34,7 +35,8 @@ def stages(work: Path, a) -> list[tuple[str, list[str] | None, str]]:
     """(name, command or None, reason when skipped)"""
     spec = C.load_spec(work)
     v, h, u = has_vocal(spec), has_harmony(spec), has_user_voice(spec)
-    raw = "vocal/lead_user.wav" if u else "vocal/lead.wav"
+    sung = "vocal/lead_comp.wav" if a.comp else "vocal/lead.wav"
+    raw = "vocal/lead_user.wav" if u else sung
     lead = raw.replace(".wav", "_tuned.wav") if not a.no_tune else raw
     rig = work / "rig.json"
     layers = rig.exists() and bool(C.read_json(rig).get("score_layers"))
@@ -49,7 +51,8 @@ def stages(work: Path, a) -> list[tuple[str, list[str] | None, str]]:
         ("band_mix", [S / "mix/master_band.py", work], ""),
         ("guide", [S / "vocal/guide.py", work] if v else None, "no melody in song.json"),
         ("sing", [S / "vocal/sing.py", work, *seeds] if v else None, "no melody in song.json"),
-        ("voice", [S / "vocal/convert_voice.py", work] if v and u else None,
+        ("comp", [S / "vocal/comp.py", work] if v and a.comp else None, "optional: --comp" if v else "no melody in song.json"),
+        ("voice", [S / "vocal/convert_voice.py", work, "--source", sung] if v and u else None,
          "no vocal.user_voice with consent in song.json" if v else "no melody"),
         ("tune", [S / "vocal/tune.py", work, "--lead", raw] if v and not a.no_tune else None,
          "--no-tune" if v else "no melody in song.json"),
@@ -103,6 +106,7 @@ def main():
     ap.add_argument("--demo-band", action="store_true", help="band stems from the soundfont demo instead of the AI band")
     ap.add_argument("--seeds", type=int, default=2, help="takes per chunk for the band and the vocal (default 2)")
     ap.add_argument("--version", default=time.strftime("v%Y%m%d-%H%M"), help="release folder version label")
+    ap.add_argument("--comp", action="store_true", help="comp the lead line by line from every vocal take (use with 4+ seeds)")
     ap.add_argument("--no-tune", action="store_true", help="skip the score-informed pitch correction of the lead")
     ap.add_argument("--bright-demo", action="store_true", help="render a drier, brighter demo: the AI band copies its tone")
     ap.add_argument("--ace-model", choices=["turbo", "base"], help="require the ACE-Step server to run this model for the band")

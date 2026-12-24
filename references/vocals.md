@@ -20,7 +20,8 @@ Hard rules:
 
 ```
 TTS words -> WORLD pitch to the notes (guide) -> expressive gestures -> ACE-Step sings over the band
-  -> Demucs separates the vocal -> scored, best take per chunk -> gated to the notes -> (Seed-VC: own timbre)
+  -> Demucs separates the vocal -> scored, best take per chunk (or per line: comp) -> gated to the notes
+  -> (pitch plan checked against the score -> Seed-VC: own timbre)
   -> harmony from the lead -> vocal chain + mix
 ```
 
@@ -66,12 +67,42 @@ See references/ace-step.md:
 - gate to the written notes (0.12 s before, 0.35 s after, -40 dB floor), so breaths and bleed between phrases
   don't build up.
 
+## Comping line by line (`scripts/vocal/comp.py`, optional)
+
+Takes fail by the line, not by the chunk: the best take overall can still swallow a word that another take sings
+clearly. Sing with 4 or more seeds, then comp:
+- Every line of every take is scored: words heard (three Whisper passes with different padding), notes on the
+  written pitch (an octave off is off), notes lost.
+- The choice is in `vocal/comp.json`. After listening, change a line's `take`, run `comp.py` again: it only
+  rebuilds. `"keep": true` protects a line when choosing again with `--choose`.
+- Lines are joined at the quietest point between them and set to the level that line usually has.
+- `--takes FILE` adds other song-aligned vocals, such as the person's own singing.
+- `--reuse` lets a line come from the same words and notes elsewhere in the song. The same recording twice can be
+  noticed, so ask the person.
+- The scores of the chosen lines flatter the comp (the best of several noisy readings). Judge it by the last
+  lines printed, which measure the finished file.
+- The result is `vocal/lead_comp.wav`. Convert or tune that file (`--source` / `--lead`), or use `run.py --comp`.
+
 ## The person's own timbre (`scripts/vocal/convert_voice.py`)
 
 - **Consent:** the spec's `vocal.user_voice.consent` must say, in words, that this is their own voice.
   `prepare_reference.py` and `convert_voice.py` refuse otherwise.
 - **Reference:** 30 s to 6 min of their voice; speech works, clean singing works better. Cut silences and
   noise out (`prepare_reference.py`).
+- **Whole phrases.** The model sees 30 s at a time, prompt included. Seed-VC's own `inference.py` fills up to 25 s of
+  that with the reference, so the song is converted in pieces of about 5 s with seams inside words, and words
+  vanish there. Here (`vc_engine.py`) the prompt is about 9 s of the reference, while the voice print still
+  comes from all of it, and every window is a group of whole lines (20 s at most), cut where the take is quietest.
+  `--plan` prints the windows.
+- **Pitch checked before, not repaired after** (`pitch_plan.py`). The model sings the pitch it is given, so a
+  detector's octave slip becomes a real octave drop. The plan folds octave slips back, moves each note's centre
+  90% of the way to the written pitch by one constant shift (scoops and vibrato stay), and bridges short holes.
+  - Read `reports/pitch_plan_<take>.md`. "Notes with no sound" are missing in the take itself: no conversion brings
+    them back, so take the line from another take (comp).
+  - "Set to the score" means far off: check that the word is right.
+- **Harmony from the model:** `--harmony` converts the same take with the curve moved by the written interval
+  (`vocal/harmony_user.wav`). The alternative is `harmony.py`, which needs no second conversion.
+- If the converter cannot run, it stops and says why. `--engine inference` is the older way, for comparison only.
 - **Seed-VC zero-shot,** f0-conditioned, 40 steps, cfg 0.7:
   - Speaker similarity to the person typically moves from about 0.64 (the AI singer) to 0.68–0.70.
   - For scale, two recordings of the same person score about 0.90 against each other. "Sounds like them"
@@ -83,7 +114,8 @@ See references/ace-step.md:
   the background under `caffeinate`.
 - **Pitch readings of converted voices:** the pitch tracker sometimes reads a thin or converted voice an
   octave high, so trust the octave-tolerant pitch figure (`pitch_within_50c_oct`) for converted vocals.
-- **Measure the converted vocal per chunk,** then judge on the mix. Conversion can cost words in one chunk.
+- **Measure the converted vocal per chunk,** then judge on the mix. `vocal/voice_report.json` also counts notes on
+  pitch, an octave off and lost, before and after. Conversion can cost words in one chunk.
   In one case words recognised in the vocal alone fell from 72% to 52%, while the same chunk in the finished
   mix improved. The mix is what people hear.
 
@@ -104,7 +136,8 @@ Measured:
 - a converted full-length lead: notes within 10 cents 69% → 84%, median error 4.9 → 2.5 cents;
 - a short AI lead: 81% → 94%.
 
-Run it before the harmony, so the harmony is built from the tuned lead.
+Run it before the harmony, so the harmony is built from the tuned lead. After a whole-phrase conversion most notes are
+already on the score, so expect it to change little.
 
 **Do not narrow vibrato with a pitch shifter.** It was tried and made the pitch worse: a 5 Hz wobble can't be
 followed at Rubber Band's 21 ms update rate. If the vibrato is too deep, make a calmer guide and re-sing.

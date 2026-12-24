@@ -26,6 +26,9 @@ words (Whisper word timestamps on the vocal):
   words_on_time          share of matched words starting within 0.5 s of their written note, scaled down when
                          fewer than half of the written words could be matched at all
   median_dt              median (heard - written) word start, seconds
+note by note (note_check, used by comp.py and convert_voice.py; WORLD harvest, octaves NOT folded):
+  on, octave, lost       notes on the written pitch (within 50 cents), a whole octave off, and lost (written, but
+                         silent or without a pitch). Averages hide these: one vanished word barely moves the shares above.
 voice:
   guide_copy             correlation of the log-mel spectrogram with the guide at the same times, where the guide
                          sings. High (above about 0.6) = the AI copied the TTS guide's voice instead of singing.
@@ -77,6 +80,31 @@ def _pitch(y16: np.ndarray, notes: list[dict], offset: float) -> dict:
             "note_coverage": round(cov / max(1, len(notes)), 3),
             "extra_singing": round(float(voiced[~in_note].sum() / max(1, voiced.sum())), 3),
             "vibrato_share": round(vib / max(1, n_long), 3), "long_notes": n_long}
+
+
+def note_check(y16: np.ndarray, notes: list[dict], offset: float = 0.0) -> dict:
+    """every written note on its own: {"notes", "on", "octave", "lost", "bad": ["syl@time what", ...]}. A note is
+    judged on its middle, slightly late, because singers are."""
+    import pyworld as pw
+    f_lo = float(np.clip(440 * 2 ** ((min(x["midi"] for x in notes) - 83) / 12), 50, 300))
+    f_hi = float(np.clip(440 * 2 ** ((max(x["midi"] for x in notes) - 55) / 12), 400, 1600))
+    f0, t = pw.harvest(y16.astype(np.float64), S, f0_floor=f_lo, f0_ceil=f_hi, frame_period=5.0)
+    m = np.where(f0 > 0, 69 + 12 * np.log2(np.maximum(f0, 1e-6) / 440), np.nan)
+    p2 = np.concatenate([[0.0], np.cumsum(np.square(y16, dtype=np.float64))]); c = (t * S).astype(int)
+    a, b = np.clip(c - 160, 0, len(y16)), np.clip(c + 160, 0, len(y16))
+    en = 10 * np.log10((p2[b] - p2[a]) / np.maximum(1, b - a) + 1e-12)
+    ref = max(float(np.percentile(en, 85)), -60.0)
+    r = {"notes": len(notes), "on": 0, "octave": 0, "lost": 0, "bad": []}
+    for x in notes:
+        t0, d = x["t"] - offset, x["d"]
+        w = (t > t0 + 0.08 + 0.1 * d) & (t < t0 + 0.9 * d + 0.05)
+        if not w.any() or np.median(en[w]) < ref - 32 or np.isfinite(m[w]).mean() < 0.25:
+            r["lost"] += 1; r["bad"].append(f"{x['syl']}@{x['t']:.2f} lost"); continue
+        off = float(np.nanmedian(m[w])) - x["midi"]
+        if abs(off) < 0.5: r["on"] += 1; continue
+        r["octave"] += int(abs(abs(off) - 12) < 1)
+        r["bad"].append(f"{x['syl']}@{x['t']:.2f} {off:+.1f} st")
+    return r
 
 
 def _words(y16: np.ndarray, written: list[tuple[str, float]], offset: float) -> dict:

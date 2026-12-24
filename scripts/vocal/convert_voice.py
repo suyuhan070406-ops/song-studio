@@ -4,15 +4,19 @@ ONLY FOR THE USER'S OWN VOICE. The script refuses to run unless song.json vocal.
 words, that the reference is the user's own voice. Never use it on anyone else's voice.
 
     python scripts/vocal/convert_voice.py <work> [--chunks A,B] [--reference vocal/user_reference.wav]
-                                                 [--source vocal/lead.wav] [--steps 40] [--cfg 0.7]
+                                                 [--source vocal/lead.wav] [--steps 40] [--cfg 0.7] [--harmony]
+                                                 [--prompt-s 9] [--max-window-s 20] [--strength 0.9] [--plan]
+                                                 [--engine phrases|inference]
 
 Reads  <work>/vocal/lead.wav (the AI lead, gated; scripts/vocal/sing.py), vocal/user_reference.wav
        (scripts/vocal/prepare_reference.py), vocal/pick.json (the chunk plan; else it is recomputed),
        vocal/guide.wav, score/*, song.json (vocal.user_voice.consent)
-Writes <work>/vocal/lead_user.wav (song length, 48 kHz), vocal/voice_report.json,
-       vocal/vc/ (per chunk: the input, Seed-VC's output, a sidecar that says what it was made from)
-Runs   Seed-VC's inference.py with Seed-VC's own python (common.SEEDVC_DIR/.venv) in common.SEEDVC_DIR.
-Resumable: a chunk whose input, reference and settings have not changed is not converted again.
+Writes <work>/vocal/lead_user.wav (song length, 48 kHz), vocal/voice_report.json, with --harmony also
+       vocal/harmony_user.wav, reports/pitch_plan_<source>.md (what was corrected, which notes are silent),
+       vocal/vc/ (the pitch track and plan, windows/: one file per converted window; engine.log)
+Runs   scripts/vocal/vc_engine.py with Seed-VC's own python (common.SEEDVC_DIR/.venv) in common.SEEDVC_DIR.
+Resumable: a window whose audio, pitch curve, reference and settings have not changed is not converted again.
+       Windows of earlier settings stay in vocal/vc/windows/ (they are slow to make); delete them when done.
 
 Why: the user wants to hear their own timbre, not their own pronunciation or pitch. Voice conversion does
 exactly that split: the words, the accent, the pitch and the timing come from the source singer (the AI lead,
@@ -21,17 +25,29 @@ similarity to the user (resemblyzer cosine, in voice_report.json) to rise clearl
 pitch on the written notes stays the same. For scale: two different recordings of one person usually score
 higher than a converted vocal does, because singing and speech differ; the rise is what to look for.
 
-Settings: the singing model (--f0-condition True: it follows the source's pitch exactly), 40 diffusion steps,
-cfg 0.7, no automatic pitch shift, fp32. Per chunk, because only the sung parts need converting (faster), and
-the model has a ~30 s context window anyway. After conversion: back to 48 kHz, each chunk's loudness matched to
-the source, the same note gate as sing.py, short fades.
+How (--engine phrases, the default):
+- The take's pitch is read, checked against the score and corrected BEFORE the voice is made
+  (scripts/vocal/pitch_plan.py), so an octave slip of the detector never reaches the new voice.
+- The model works on 30 s at a time, prompt included. The prompt is --prompt-s seconds of the reference (cut at a
+  pause); the voice print still comes from all of it. The rest is for the song: windows of whole lyric lines, at
+  most --max-window-s, cut where the take is quietest (vocal_lib.line_windows).
+- --harmony converts the same take a second time with the curve moved by the written interval: the harmony in
+  the user's timbre, straight from the model. scripts/vocal/harmony.py makes one from the finished lead instead.
+- --plan stops before anything runs in Seed-VC and prints the windows.
+--engine inference is the older way, Seed-VC's own inference.py per chunk. It fills up to 25 s of the 30 with the
+reference, so the song is converted in pieces of about 5 s with seams inside words (lost words) and with the
+detector's raw pitch (octave drops). It stays for comparison. It is never used on its own when the default fails.
+
+Settings: the singing model (f0-conditioned: it follows the given pitch), 40 diffusion steps, cfg 0.7, no
+automatic pitch shift, fp32. After conversion: back to 48 kHz, each piece's loudness matched to the source, the
+same note gate as sing.py, short fades.
 
 Memory: Seed-VC and the ACE-Step server together can overload a 24 GB Mac (a short test then takes several
 times longer). If the server is up and nothing else needs it, stop it first (python
 scripts/band/ace_server.py --stop stops only a server that script started). This script never stops it.
 """
 from __future__ import annotations
-import argparse, json, subprocess, sys
+import argparse, hashlib, json, re, subprocess, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -40,8 +56,11 @@ import numpy as np
 import common as C
 import vocal_lib as V
 import metrics as M
+import pitch_plan as P
 
 SR = 48000
+ENGINE = Path(__file__).resolve().parent / "vc_engine.py"
+MODEL_S = 29.5                          # the model's window is 30 s, prompt included
 
 SIMILARITY = r"""
 import json, sys, librosa
@@ -97,42 +116,106 @@ def convert_chunk(work: Path, ch: dict, seg: np.ndarray, ref: Path, steps: int, 
     return np.pad(y, (0, max(0, len(seg) - len(y))))[:len(seg)]
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("work")
-    ap.add_argument("--chunks", help="only convert these chunks now, e.g. A (chunks converted earlier are reused)")
-    ap.add_argument("--reference", help="timbre reference (default vocal/user_reference.wav)")
-    ap.add_argument("--source", default="vocal/lead.wav", help="the vocal to convert, relative to the work folder")
-    ap.add_argument("--steps", type=int, default=40)
-    ap.add_argument("--cfg", type=float, default=0.7)
-    a = ap.parse_args()
-    work = C.work_dir(a.work)
-    uv = V.user_voice(work)                                   # exits unless consent is given in words
-    ref = C.in_work(work, a.reference) if a.reference else work / "vocal" / "user_reference.wav"
-    ref = (work / ref if not ref.is_absolute() else ref).resolve()   # absolute: Seed-VC runs in its own folder
-    if not ref.exists():
-        sys.exit(f"no reference {ref.name}: run scripts/vocal/prepare_reference.py first")
-    src = work / a.source
-    if not src.exists():
-        sys.exit(f"no {a.source}: run scripts/vocal/sing.py first")
-    if not (Path(C.SEEDVC_DIR) / "inference.py").exists() or not Path(seedvc_python()).exists():
-        sys.exit(f"Seed-VC not found at {C.SEEDVC_DIR} (config \"seedvc_dir\"; it needs its own .venv)")
-    pk = work / "vocal" / "pick.json"
-    plan = C.read_json(pk)["plan"] if pk.exists() else V.chunk_plan(work)
-    want = set(a.chunks.split(",")) if a.chunks else {c["name"] for c in plan}
-    try:
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "band")); import ace_client as A
-        if A.health():
-            print("note: the ACE-Step server is running; with both models loaded, conversion can be several times "
-                  "slower on a 24 GB Mac (this script does not stop it)")
-    except Exception:
-        pass
-    V.keep_awake()
+def run_engine(vc: Path, *args):
+    """vc_engine.py in Seed-VC's folder; progress on screen, everything else in vocal/vc/engine.log. If it stops, say
+    why and stop: another engine is the user's decision, not a silent fallback."""
+    log = vc / "engine.log"
+    with open(log, "w") as f:
+        p = subprocess.Popen([seedvc_python(), str(ENGINE), *map(str, args)], cwd=C.SEEDVC_DIR, stdout=subprocess.PIPE, stderr=f, text=True)
+        for line in p.stdout:
+            f.write(line); f.flush()
+            if line.startswith("  "): print(line.rstrip(), flush=True)
+    if p.wait() != 0:
+        tail = [x for x in re.split(r"[\r\n]+", log.read_text(errors="replace")) if x.strip() and not re.search(r"it/s|s/it", x)][-8:]
+        sys.exit(f"the voice engine stopped during \"{args[0]}\" (exit {p.returncode}):\n   " + "\n   ".join(tail) +
+                 f"\nfull log: {log}\nFinished windows are kept: fix the cause and run the same command again. "
+                 "(--engine inference is the older converter, with seams inside words.)")
+
+
+def windows_for(plan: list[dict], lines: list[dict], y: np.ndarray, max_s: float, H=None) -> list[dict]:
+    """windows of whole lines; each stays inside one chunk, so that --chunks and the report stay per chunk. With H
+    (harmony notes): only the lines that have a harmony, cut off cleanly from the lines that don't"""
+    under = lambda ln: H is None or any(h["t"] < ln["t1"] and h["t"] + h["d"] > ln["t0"] for h in H)
+    g = [{**ln, "group": (V.chunk_of(plan, ln["t0"])["name"], under(ln))} for ln in lines]
+    return [{**w, "chunk": w["group"][0]} for w in V.line_windows(g, y, SR, max_s) if w["group"][1]]
+
+
+def prompt_length(ref: Path, prompt_s: float) -> float:
+    """the prompt ends in a pause of the reference near prompt_s, not inside a word (the model carries on from it)"""
+    y, sr = C.read_audio(ref); y = y.mean(1); d = len(y) / sr
+    if d <= prompt_s + 0.5: return round(d, 2)
+    return V.quietest(max(1.0, prompt_s - 1.5), prompt_s + 0.5, sr, (y, 0.0, 1.0))[0]
+
+
+def convert_phrases(work: Path, a, plan, want, ref: Path, src: Path, x: np.ndarray, consent: str):
+    """the default way -> ({"lead": audio, "harm": audio or None}, chunks converted, facts for the report)"""
+    import soxr
+    vc = C.sub(work, "vocal", "vc"); wd = C.sub(vc, "windows")
+    y = x.mean(1); lines = V.phrases(V.lead_notes(work)); H = V.lead_notes(work, "harmony_vocal")
+    wins = {"lead": windows_for(plan, lines, y, a.max_window_s)}
+    if a.harmony:
+        if not H: sys.exit("--harmony: no harmony_vocal notes in score/tracks.json (set \"harmony\": true on a section in song.json)")
+        wins["harm"] = windows_for(plan, lines, y, a.max_window_s, H)
+    prompt = prompt_length(ref, a.prompt_s); longest = max(w["t1"] - w["t0"] for ws in wins.values() for w in ws)
+    print(f"prompt {prompt:.1f} s of the reference; {sum(map(len, wins.values()))} windows of whole lines, longest {longest:.1f} s")
+    for key, ws in wins.items():
+        for w in ws: print(f"  {key} {w['chunk']}: {w['t0']:7.2f}-{w['t1']:7.2f} s  lines {', '.join(map(str, w['lines']))}")
+    if prompt + longest > MODEL_S:
+        sys.exit(f"prompt + longest window = {prompt + longest:.1f} s, but the model sees 30 s: lower --prompt-s or --max-window-s")
+    if a.plan: return None
+    ranges = P.track_ranges(wins["lead"])
+    fid = hashlib.sha1(np.round(y * 32767).astype(np.int16).tobytes() + repr(ranges).encode()).hexdigest()[:12]
+    track = vc / f"pitch_track_{src.stem}_{fid}.npz"
+    if not track.exists():
+        print("reading the pitch of the take ...", flush=True)
+        run_engine(vc, "pitch", src, track, *[v for r in ranges for v in r])
+    pf = vc / f"pitch_plan_{src.stem}.npz"
+    curve, rows = P.write_plan(work, src, pf, ranges, track, a.strength)
+    rid = hashlib.sha1(ref.read_bytes()).hexdigest()
+    jobs = []
+    loud = lambda w: np.abs(y[int(w["t0"] * SR):int(w["t1"] * SR)]).max(initial=0) > 1e-4
+    for key, ws in wins.items():
+        for w in ws:
+            if not loud(w): print(f"  {key} {w['chunk']}: {w['t0']:.2f}-{w['t1']:.2f} s is silent in the source, skipped")
+        ws[:] = [w for w in ws if loud(w)]
+        for w in ws:                    # the name says what the window was made from: anything changed = a new file
+            i, j = int(round(w["t0"] * 100)), int(round(w["t1"] * 100)) + 2
+            h = hashlib.sha1(np.round(y[int(w["t0"] * SR):int(w["t1"] * SR)] * 32767).astype(np.int16).tobytes() + np.round(curve[key][i:j], 2).tobytes()
+                             + repr((w["t0"], w["t1"], rid, prompt, a.steps, a.cfg, a.seed)).encode()).hexdigest()[:12]
+            w["out"] = str(wd / f"{key}_{w['chunk']}_{w['t0']:07.2f}_{h}.wav")
+        todo = [{k: w[k] for k in ("t0", "t1", "out")} for w in ws if w["chunk"] in want]
+        jobs.append({"src": str(src), "ref": str(ref), "prompt_s": prompt, "steps": a.steps, "cfg": a.cfg, "seed": a.seed + (500 if key == "harm" else 0),
+                     "f0": str(pf), "key": key, "windows": todo})
+    if any(not Path(w["out"]).exists() for j in jobs for w in j["windows"]):
+        jf = vc / "jobs.json"; C.write_json(jf, {"consent": consent, "jobs": jobs}); run_engine(vc, "convert", jf)
+    out, done = {}, None
+    for key, ws in wins.items():
+        have = [c["name"] for c in plan if any(w["chunk"] == c["name"] for w in ws)
+                and all(Path(w["out"]).exists() for w in ws if w["chunk"] == c["name"])]
+        z = np.zeros(len(x), np.float32); f = int(.02 * SR); gate_notes = V.lead_notes(work) if key == "lead" else H
+        for w in ws:
+            if w["chunk"] not in have: continue
+            i = int(round(w["t0"] * SR)); m = min(len(x) - i, int(round((w["t1"] - w["t0"]) * SR))); seg = y[i:i + m]
+            v, r = C.read_audio(w["out"]); v = soxr.resample(v.mean(1), r, SR) if r != SR else v.mean(1)
+            v = np.pad(v, (0, max(0, m - len(v))))[:m]
+            l0, l1 = C.lufs(np.stack([seg, seg], 1), SR), C.lufs(np.stack([v, v], 1), SR)
+            if np.isfinite(l0) and np.isfinite(l1): v = v * 10 ** ((l0 - l1) / 20)
+            v = v * V.note_gate(m, w["t0"], SR, gate_notes, floor_db=-40.0 if key == "lead" else -90.0)
+            v[:f] *= np.linspace(0, 1, f); v[-f:] *= np.linspace(1, 0, f)              # neighbours overlap by exactly this fade
+            z[i:i + m] += v.astype(np.float32)
+        out[key] = z
+        if key == "lead": done = [c for c in plan if c["name"] in have]
+    facts = {"windows": len(wins["lead"]), "longest_window_s": round(longest, 1), "prompt_s": prompt, "seed": a.seed, "pitch_strength": a.strength,
+             "octave_slips_fixed": sum(1 for r in rows if r["octave"]), "notes_set_to_the_score": sum(r["what"] in ("set", "filled") for r in rows),
+             "notes_with_no_sound": [f"{r['syl']}@{r['t']:.2f}" for r in rows if r["what"] == "no sound"]}
+    return out, done, facts
+
+
+def convert_chunks(work: Path, a, plan, want, ref: Path, src: Path, x: np.ndarray):
+    """the older way (--engine inference): Seed-VC's inference.py on each chunk"""
     notes = V.lead_notes(work)
-    x, _ = C.read_audio(src, SR)
     src_id = f"{src.name}:{src.stat().st_mtime_ns}"
-    out = np.zeros((len(x), 2), np.float32)
-    done = []
+    out, done = np.zeros(len(x), np.float32), []
     vc = work / "vocal" / "vc"
     for ch in plan:
         a0, b0 = int(ch["t0"] * SR), min(len(x), int(ch["t1"] * SR))
@@ -150,19 +233,72 @@ def main():
         y = y * V.note_gate(len(y), ch["t0"], SR, notes)
         f = int(.03 * SR); r = min(len(y), int(.3 * SR))
         y[:f] *= np.linspace(0, 1, f); y[len(y) - r:] *= np.linspace(1, 0, r)
-        out[a0:b0] += np.stack([y, y], 1)
+        out[a0:b0] += y
         done.append(ch)
         print(f"  {ch['name']}: {ch['t0']:.2f}-{ch['t1']:.2f} s converted", flush=True)
+    return {"lead": out}, done, {}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("work")
+    ap.add_argument("--chunks", help="only convert these chunks now, e.g. A (chunks converted earlier are reused)")
+    ap.add_argument("--reference", help="timbre reference (default vocal/user_reference.wav)")
+    ap.add_argument("--source", default="vocal/lead.wav", help="the vocal to convert, relative to the work folder")
+    ap.add_argument("--steps", type=int, default=40)
+    ap.add_argument("--cfg", type=float, default=0.7)
+    ap.add_argument("--engine", choices=["phrases", "inference"], default="phrases",
+                    help="phrases: whole lines, pitch checked against the score (default); inference: Seed-VC's own inference.py per chunk")
+    ap.add_argument("--prompt-s", type=float, default=9.0, help="seconds of the reference used as the prompt")
+    ap.add_argument("--max-window-s", type=float, default=20.0, help="longest window of lyric lines")
+    ap.add_argument("--strength", type=float, default=0.9, help="how far each note's centre moves to the written pitch (0-1)")
+    ap.add_argument("--seed", type=int, default=1, help="another seed = another reading of the same take")
+    ap.add_argument("--harmony", action="store_true", help="also convert a harmony from the same take -> vocal/harmony_user.wav")
+    ap.add_argument("--plan", action="store_true", help="print the windows and stop (nothing runs in Seed-VC)")
+    a = ap.parse_args()
+    if a.engine == "inference" and (a.harmony or a.plan):
+        ap.error("--harmony and --plan need the default engine (phrases)")
+    work = C.work_dir(a.work)
+    uv = V.user_voice(work)                                   # exits unless consent is given in words
+    ref = C.in_work(work, a.reference) if a.reference else work / "vocal" / "user_reference.wav"
+    ref = (work / ref if not ref.is_absolute() else ref).resolve()   # absolute: Seed-VC runs in its own folder
+    if not ref.exists():
+        sys.exit(f"no reference {ref.name}: run scripts/vocal/prepare_reference.py first")
+    src = work / a.source
+    if not src.exists():
+        sys.exit(f"no {a.source}: run scripts/vocal/sing.py first")
+    if not a.plan and (not (Path(C.SEEDVC_DIR) / "inference.py").exists() or not Path(seedvc_python()).exists()):
+        sys.exit(f"Seed-VC not found at {C.SEEDVC_DIR} (config \"seedvc_dir\"; it needs its own .venv)")
+    plan = V.plan_of(work)
+    want = set(a.chunks.split(",")) if a.chunks else {c["name"] for c in plan}
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "band")); import ace_client as A
+        if A.health():
+            print("note: the ACE-Step server is running; with both models loaded, conversion can be several times "
+                  "slower on a 24 GB Mac (this script does not stop it)")
+    except Exception:
+        pass
+    x, _ = C.read_audio(src, SR)
+    if not a.plan: V.keep_awake()
+    r = (convert_phrases(work, a, plan, want, ref, src, x, uv["consent"]) if a.engine == "phrases" else
+         convert_chunks(work, a, plan, want, ref, src, x))
+    if r is None: return
+    out, done, facts = r
+    vc = work / "vocal" / "vc"
     if not done:
         sys.exit("nothing converted")
     dst = work / "vocal" / "lead_user.wav"
-    C.write_audio(dst, out, SR)
+    C.write_audio(dst, np.stack([out["lead"]] * 2, 1), SR)
+    if "harm" in out:
+        C.write_audio(work / "vocal" / "harmony_user.wav", np.stack([out["harm"]] * 2, 1), SR)
+        print("wrote vocal/harmony_user.wav (mix it with mix_vocal.py --harmony vocal/harmony_user.wav)")
     missing = [c["name"] for c in plan if c not in done]
     print(f"wrote vocal/lead_user.wav ({len(done)} chunk(s){'; not yet converted: ' + ','.join(missing) if missing else ''})")
 
     # report: is it the user's timbre, and is the singing intact?
     rep = {"reference": ref.name, "source": a.source, "consent": uv.get("consent"), "chunks": {},
-           "settings": {"steps": a.steps, "cfg": a.cfg, "f0_condition": True}}
+           "settings": {"engine": a.engine, "steps": a.steps, "cfg": a.cfg, "f0_condition": True, **facts}}
+    notes = V.lead_notes(work)
     files = {}
     for ch in done:
         d = ch["t1"] - ch["t0"]
@@ -176,11 +312,16 @@ def main():
             r = M.score(work, tmp, offset=ch["t0"])
             row[tag] = {k: r.get(k) for k in ("pitch_within_50c", "pitch_within_50c_oct", "note_coverage", "word_recall", "words_on_time",
                                               "vibrato_share", "guide_copy", "vocal_lufs")}
+            mine = [n for n in notes if V.chunk_of(plan, n["t"])["name"] == ch["name"]]        # note by note: lost words, octave drops
+            row[tag]["notes_check"] = M.note_check(V.load_mono(path, M.S, ch["t0"], ch["t1"]), mine, ch["t0"])
         rep["chunks"][ch["name"]] = row
         print(f"  {ch['name']}: similarity to the reference {row['speaker_similarity']['ai_lead']} (AI) -> "
               f"{row['speaker_similarity']['converted']} (converted); pitch {row['ai_lead']['pitch_within_50c']} -> "
               f"{row['converted']['pitch_within_50c']} (octave-tolerant {row['ai_lead']['pitch_within_50c_oct']} -> "
               f"{row['converted']['pitch_within_50c_oct']}); words {row['ai_lead']['word_recall']} -> {row['converted']['word_recall']}")
+        n0, n1 = row["ai_lead"]["notes_check"], row["converted"]["notes_check"]
+        print(f"     of {n1['notes']} notes: on pitch {n0['on']} -> {n1['on']}, an octave off {n0['octave']} -> {n1['octave']}, "
+              f"lost {n0['lost']} -> {n1['lost']}" + (f"  ({', '.join(n1['bad'][:6])})" if n1["bad"] else ""))
     if "error" in sim:
         rep["speaker_similarity_error"] = sim["error"]
     C.write_json(work / "vocal" / "voice_report.json", rep)

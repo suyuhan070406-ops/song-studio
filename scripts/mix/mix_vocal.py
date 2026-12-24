@@ -155,8 +155,12 @@ def main():
         vsec[s["name"]] = {"target_vocal_minus_band_db": round(tgt, 2), "static_gain_db": round(float(g0), 1),
                            "sung_share": round(float(active.mean()), 2)}
     if not vsec: sys.exit("the lead vocal is silent in every section")
-    idx = np.where(np.isnan(gain_db), 0, np.arange(N)); np.maximum.accumulate(idx, out=idx)   # unsung: hold the last gain
-    first = int(np.argmax(~np.isnan(gain_db))); gain_db[:first] = gain_db[first]; gain_db = gain_db[idx]
+    nan = np.isnan(gain_db); e = np.flatnonzero(np.diff(np.concatenate([[0], nan.astype(np.int8), [0]])))
+    voiced = M.env_follow(v.mean(1), SR, .01, .3) > 10 ** (-45 / 20) * peak
+    for a_, b_ in zip(e[::2], e[1::2]):              # unsung stretch: a word spilling in keeps the last gain, a pickup takes the next one
+        q = np.flatnonzero(voiced[a_:b_]); q = np.concatenate([[0], q, [b_ - a_]]); g = int(np.argmax(np.diff(q)))
+        m = a_ if a_ == 0 else b_ if b_ == N else a_ + int(q[g] + q[g + 1]) // 2      # the middle of the longest silence
+        gain_db[a_:m] = gain_db[a_ - 1] if a_ else 0.0; gain_db[m:b_] = gain_db[b_] if b_ < N else 0.0
     gain_db = uniform_filter1d(gain_db, int(.5 * SR))
     v = (v * (10 ** (gain_db / 20)).astype(np.float32)[:, None]).astype(np.float32)
     if hv is not None:
