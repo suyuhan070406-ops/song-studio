@@ -52,6 +52,7 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 | 4 | AI band | `scripts/band/ace_server.py` (`--model base` only with a `--bright` demo), `scripts/band/render_band.py` | `band/band_take.wav`, `band/pick.json` |
 | 5 | stems, without the render's fixed electronic tones | `scripts/band/separate.py` (runs `detone.py`; or `stems_from_demo.py`, no AI) | `stems/NN <Stem>.wav` |
 | 5b | one written part played alone by the AI (optional): a new instrument, or a weak one done again | `scripts/band/perform_part.py` | `band/parts/<name>/performance.wav` |
+| 5c | a layered wall of guitars (optional): low and colour parts, left and right played separately, own amps, bigger every chorus | `scripts/band/guitar_wall.py` (+ `scripts/mix/guitar_amp.py`) | `stems/08b Wall Guitars.wav`, `reports/guitar_wall.json` |
 | 6 | band mix (rig `clarity` on by default; its air only on a dull take) | `scripts/mix/master_band.py` (+ `score_layers.py`) with `rig.json` | `mix/instrumental/` |
 | 7 | guide vocal | `scripts/vocal/guide.py` | `vocal/guide.wav` |
 | 8 | AI vocal | `scripts/vocal/sing.py` | `vocal/lead.wav`, `vocal/pick.json` |

@@ -117,7 +117,8 @@ band.
 
 A sampled part (piano, a guitar line, a solo) sounds like a sampler next to an AI band. The model can perform it:
 `scripts/band/perform_part.py <work> --track "Piano" --sounds "..."` (or `--part part.json` for a part that is not in the score)
-does steps 1-3; the tone and the level in step 3 are yours.
+does steps 1-3; the tone and the level in step 3 are yours. `scripts/band/guitar_wall.py` uses it to build a whole wall of guitars
+(`references/arrangement.md`).
 1. Render only that part with the soundfont, with small human differences in timing and velocity, one bar of silence first.
 2. Cover it with a caption that says it is alone: "Solo acoustic piano, isolated track, no drums, no bass, no vocals: a real
    upright piano in a small dark room, close microphones ...". Noise 0.2-0.35, strength 1, 2-5 seeds, lyrics "[Instrumental]".

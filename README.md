@@ -83,7 +83,7 @@ templates/               song.example.json: a complete 50-second example song sp
 rig/default_rig.json     the mixing desk every song starts from
 scripts/run.py           runs the pipeline stages in order
 scripts/score/           song.json -> score, MIDI, melody sheet, prosody check, soundfont demo
-scripts/band/            ACE-Step server and client, AI band render, stem separation
+scripts/band/            ACE-Step server and client, AI band render, stem separation, single parts, the layered guitar wall
 scripts/vocal/           guide vocal, AI singing, own-timbre conversion, harmony, delivery, vocal metrics
 scripts/mix/             band master, clarity tools, score layers, vocal mix and master, the effects rig
 scripts/check/           chords heard, mud, clarity, words heard, natural or synthetic, version comparison

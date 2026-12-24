@@ -48,8 +48,33 @@ The rule of thumb: in each section, give each octave band one owner.
 - **Distorted wall:** two takes, hard left and right. Use different inversions (low strings on the left, high
   strings on the right) and the right a hair late, so they don't fuse into one guitar. Full chords, not bare
   power chords, so chord changes stay audible.
+- **When the wall is what the song lives on, build it in layers** instead of taking it from the band render
+  (next section).
 - **Palm-muted 8ths (`chug`)** build tension before a chorus. A sustained `hold` is for the last bar before a
   drop.
+
+## A wall of guitars, built in layers
+
+`python scripts/band/guitar_wall.py <work> --sections "Chorus 1,Chorus 2,Final Chorus"` writes the parts, has the
+AI play each one alone, puts each through its own amp and stacks them. What makes it work:
+
+- **Split the chord over two amps.** A low part (root, fifth, octave) and a colour part (the two notes that name the
+  chord, usually 3rd and 7th). Two notes a fourth or a fifth apart stay clear through any amount of fuzz; a
+  four-note maj7 through one fuzz turns to mush. Built this way a wall can be several dB louder and its chords
+  *easier* to hear than before.
+- **Voice-lead the colour part** like a melody that hardly moves, and check it against the note the singer holds.
+  A 7th in the guitar a semitone from a long sung root rubs; play the root there and let the 7th come in later.
+- **Keep the low chord thick on every root.** From A2 up, put the fifth under the root (E-A-E instead of
+  A-E-A), or that chord is thinner than its neighbours.
+- **Left and right are different guitars**: their own written source, timing, pickup, pedal and speaker. Two takes of
+  one source are nearly the same performance; their body adds up in the middle, on top of the voice and the bass.
+  Measure the left/right correlation at 120-500 Hz: 0.7 is one guitar, near 0 is a wall.
+- **Make a ladder.** Every loud section is bigger than the last one, by a layer or by 1-1.5 dB, and grows once more
+  halfway through. Three choruses with the same wall sound like one chorus played three times.
+- **Shrink before you grow.** If the guitars already peak in the bars before the big entrance, the entrance gets
+  smaller, not bigger. Thin them, narrow them, take 2-3 dB out, or stop everything for a beat.
+- **Leave out more than you add.** No extra guitars under a solo, no feedback note where another part holds one,
+  nothing ringing over a line that should stand alone.
 
 ## Keys, pads, strings
 

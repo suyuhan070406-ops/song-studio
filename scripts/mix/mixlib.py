@@ -76,7 +76,7 @@ def bare(stem: str) -> str:
 
 
 ROLE_WORDS = [("lead_vocal", ("lead vocal",)), ("harmony_vocal", ("harmony",)), ("drums", ("drum", "kit", "perc")),
-              ("bass", ("bass",)), ("dist_guitar", ("dist", "fuzz", "overdrive", "crunch")),
+              ("bass", ("bass",)), ("dist_guitar", ("wall guitar", "dist", "fuzz", "overdrive", "crunch")),
               ("acoustic_guitar", ("acoustic",)), ("clean_guitar", ("guitar",)), ("keys", ("piano", "keys", "organ", "rhodes")),
               ("pad", ("pad", "synth")), ("strings", ("string", "violin", "cello", "viola")),
               ("atmosphere", ("atmos", "room", "noise", "hiss")), ("lead", ("sax", "trumpet", "lead", "solo", "flute"))]

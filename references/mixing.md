@@ -72,6 +72,37 @@ energy below 6.6 kHz, and 8–12 kHz 16 dB under 1–2 kHz. The master EQ then l
 - **Fixes stack.** A repaired stem, a sampled layer and a fader ride were each right alone and too much together.
   Measure 130–250 Hz again with everything in.
 
+### Making room for a much bigger guitar wall
+
+Turning the guitars up does not make a chorus louder: the master holds one loudness for the song, so the verses go
+down instead, and a voice that is set relative to the band rides up with it. Size comes from width, body and steps
+(`references/arrangement.md`, the layered wall). To keep everything else alive under it:
+
+- **Body on the sides, the voice in the middle.** Cut the wall's *middle* channel by about 3 dB around 2 kHz and
+  2 dB around 350 Hz, leave its sides flat, and cut everything below 100 Hz.
+- **The snare needs a hole.** Duck the wall 2-3 dB on each snare, in two bands only (140-300 Hz and 1.5-6 kHz):
+  a few ms ahead, 50 ms long, about 100 ms back. A big reverb on the drums costs the voice more than the wall does.
+- **A melody above the wall needs its own notes, not a band.** For a violin or a lead line, dip the wall at the pitch
+  of each written note and an octave above it (6-9 dB, cross-faded over 50 ms or more), so the hole moves with
+  the tune. Then check every note against everything else at its own pitch: a median hides the one that drowns.
+- **Turn the old distorted stem down or keep only its top** where the new wall plays. Two walls are mud.
+- **The last chord should ring, not stop**, but under whatever comes next: measure it against the first quiet note.
+- **Where the singer breathes, let the wall step forward** 3-4 dB, back before the next word.
+
+### A generated drummer has holes
+
+Listen to the drum stem alone and read it beat by beat against the written part. What turns up, and can be repaired
+with the stem's own material:
+
+- **A fill that stops halfway**: copy the same beats from a bar where it was played, cut about 10 ms ahead of
+  the beat, 5 ms joints. Use a different donor for each repair.
+- **Crashes that bloom a tenth of a second late** (separation eats their front): lay the first 0.2 s of a good
+  crash, above 3.5 kHz, on the downbeat.
+- **Stray single hits in a passage with no drums written**: silence the stem there.
+- **A verse with random hits or none**: use the groove of the other verse if the chords and the tempo are the same.
+- **Two or three peaks that make the limiter push the whole band down**: soft-clip the drum stem there. The climax
+  gets louder by doing less.
+
 ### Is it a fault, or is it written that way?
 
 Before repairing a flat section or a missing build, measure the same thing in the demo. If the demo is just as
