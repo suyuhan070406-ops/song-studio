@@ -259,6 +259,15 @@ splice at the quietest point, and then check what usually goes wrong:
   from another pass;
 - the harmony and the doubles still sing the old words.
 
+**When no new take sings the line in time,** build it from performances you already have. The conversion takes the words from the audio
+and the pitch from the curve, so the two may come from different places: words from wherever the singer sang them well (the same words in
+another chorus, moved and stretched word by word to their written times), the pitch movement from the approved performance of the old
+line, if the notes are the same. Unvoiced sounds need pitch 0 in the curve. Both come out as one voice, and it is all real singing.
+
+**Check a new line in time, not only in tune.** A median pitch per note passes a word that arrives a beat late or breaks in the middle.
+For every written note look at when its pitch arrives, how much of the note is on it, and the longest hole inside it; and look at the
+lead, the harmony and the doubles side by side, because they have to say the same syllable at the same moment.
+
 ## In the mix
 
 See references/mixing.md. The converted voice tends to sound boxy and dull: too much 250–1000 Hz, too little

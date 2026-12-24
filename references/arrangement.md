@@ -87,6 +87,9 @@ The rule of thumb: in each section, give each octave band one owner.
 5. **Protect the favourite passage.** A new line under the owner's favourite moment must stay under it in the band where that instrument
    sings (compare 0.8-2 kHz, not the overall level). A part can be 8 dB down on paper and still take that instrument's place.
 6. Every new part is its own stem with its own switch, so any of them can be taken out in a minute.
+7. **Check the instrumental on its own.** Its sections are often trimmed differently from the vocal version, so a new part set to "x dB in the
+   finished mix" comes out too loud there. Compare every stem between the two versions, section by section: new parts must move
+   with the band. A stop that works around a held word is a dropout without the word: leave some room sound in it.
 
 Part checks that caught real faults: a part that pans somewhere else than the instrument it continues; one of two doubled guitars 25 ms
 early; a pure tone held for 20 s (give it overtones and a swell); a tuned percussion note against strings that sit 15 cents high.
