@@ -273,6 +273,10 @@ def main():
         v = F.deess(v, SR, thresh_db=float(FR["deess_last_db"]), max_db=dmax)
         if hv is not None: hv = F.deess(hv, SR, thresh_db=float(FR["deess_last_db"]), max_db=dmax)
         if dv is not None: dv = F.deess(dv, SR, thresh_db=float(FR["deess_last_db"]), max_db=dmax)
+    dl = FR.get("deess_low") or {}      # "s" sounds of converted voices sit at 4-4.5 kHz, under the band of the de-esser above; presence and shelf make them as loud as the vowels
+    if dl.get("max_db"):
+        low = lambda x: F.deess(x, SR, lo=float(dl["band_hz"][0]), hi=float(dl["band_hz"][1]), thresh_db=float(dl.get("threshold_db", -13)), max_db=float(dl["max_db"]))
+        v = low(v); hv = low(hv) if hv is not None else None; dv = low(dv) if dv is not None else None
     vsend = v + hv if hv is not None else v
     if dv is not None: vsend = vsend + dv
 

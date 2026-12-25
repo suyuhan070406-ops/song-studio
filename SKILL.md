@@ -55,13 +55,15 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 | 5c | a layered wall of guitars (optional): low and colour parts, left and right played separately, own amps, bigger every chorus | `scripts/band/guitar_wall.py` (+ `scripts/mix/guitar_amp.py`) | `stems/08b Wall Guitars.wav`, `reports/guitar_wall.json` |
 | 6 | band mix (rig `clarity` on by default; its air only on a dull take) | `scripts/mix/master_band.py` (+ `score_layers.py`) with `rig.json` | `mix/instrumental/` |
 | 7 | guide vocal | `scripts/vocal/guide.py` | `vocal/guide.wav` |
-| 8 | AI vocal | `scripts/vocal/sing.py` | `vocal/lead.wav`, `vocal/pick.json` |
+| 7b | range: is the melody where this person's voice lives? (before anything is sung) | `scripts/check/range.py` | `reports/range.json` |
+| 8 | AI vocal (`--solo`: sung alone, clearer words, nothing to separate) | `scripts/vocal/sing.py` | `vocal/lead.wav`, `vocal/pick.json` |
 | 8b | comp (optional): the best take of every line | `scripts/vocal/comp.py` | `vocal/lead_comp.wav`, `vocal/comp.json` (edit by hand) |
 | 9 | own timbre (optional): whole phrases, pitch checked first; `--loose 1 --passes 3` for a vocal that isn't mechanical | `scripts/vocal/prepare_reference.py`, `scripts/vocal/convert_voice.py` (runs `pitch_plan.py`, `vc_engine.py`) | `vocal/lead_user.wav`, `reports/pitch_plan_*.md`, `vocal/voice_passes.json` (edit by hand) |
+| 9a | consonants (after a conversion): the take's own s, t, k, f back, a converter swallows them | `scripts/vocal/consonants.py` | `vocal/lead_user_cons.wav` |
 | 9b | body (after a conversion, optional): weak fundamentals and the hollow hump repaired | `scripts/vocal/body.py` | `vocal/lead_body.wav`, `reports/body_*.json` |
 | 10 | pitch | `scripts/vocal/tune.py` (note centres onto the score, formants kept) | `vocal/*_tuned.wav`, `reports/tune_*.json` |
 | 11 | harmony (optional) | `scripts/vocal/harmony.py` | `vocal/harmony.wav` |
-| 11b | delivery (optional): breath in the verses, a little grit in the choruses | `scripts/vocal/delivery.py` | `vocal/lead_styled.wav` |
+| 11b | delivery (rarely useful; grit is off, listeners heard it as hoarse) | `scripts/vocal/delivery.py` | `vocal/lead_styled.wav` |
 | 12 | vocal mix + master (voice in front: rig `vocal.front`; `--doubles` in the choruses, echo `throws`) | `scripts/mix/mix_vocal.py` | `mix/vocal/` |
 | 13 | checks | `scripts/check/{chords,mud,clarity,vocal_front,natural,intelligibility,compare}.py` | `reports/` |
 | 14 | deliver | `scripts/release/package.py` (+ `dawproject.py`) | `release/<Title> <version>/` |
@@ -80,6 +82,8 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
    - Write the lyrics with `references/songwriting.md`, then the form, chords, melody and parts into
      `song.json`.
    - Run `arrange.py` and fix every prosody warning by changing the melody.
+   - If their timbre will sing it, get half a minute of their speech now and run `check/range.py`. A melody more than an octave above
+     their speech never sounds like a person after conversion: move it down first.
    - Show the lyrics, chord chart and `score/melody_sheet.md`, and get a yes before rendering anything.
 3. **Demo.** Render, then ask them to judge form, melody and arc only, not sound.
 4. **Band.**
@@ -90,8 +94,8 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 5. **Vocal.**
    - Make the expressive guide, then the AI sing. If takes fail in different lines, comp them (`comp.py`).
      Convert to their timbre only with consent.
-   - If it sounds mechanical: `run.py --loose 1 --passes 3 --doubles --body --delivery` (`references/vocals.md`), and measure it
-     with `check/natural.py`.
+   - If it sounds hoarse, mechanical or "not human": first `check/range.py`, then `run.py --solo --loose 1 --passes 3 --doubles --body`
+     (`references/vocals.md`), and measure it with `check/natural.py`. Never paint rasp on afterwards.
    - Tune the note centres, add harmony from the tuned lead, then the vocal mix.
    - Check that the voice sits in front (`vocal_front.py`) and how many words come through
      (`references/vocals.md`, `references/mixing.md`).

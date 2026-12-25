@@ -57,6 +57,16 @@ Things that cost hours, or the whole result, when making songs end to end with a
 - **Hide the names for the last comparison.** Copy the old and the new version to folders called P and Q, with the same file names, and
   ask two fresh reviewers for the better one per aspect, with evidence; then a third to refute them. They confirm or deny the
   work without politeness, and their list of small faults in the winner is the most useful to-do list of the project.
+- **Matching a number is not the goal the number stood for.** A rasp layer brought the noise between a voice's harmonics to the level of the
+  person's own recording, and made it sound broken. When a repair adds something no performer did, let the person hear ten seconds before
+  building on it.
+- **When three repairs in a row each help a little, look one level up.** Tone, breath and level were treated for weeks; the cause was the key
+  of the vocal line.
+- **Ten good fixes can add up to a bad mix.** Five reviewers each proposed sound cures; stacked, the mix was too thick at 250 Hz, words jumped out that
+  two fixes had lifted twice, and the de-essing ate consonants. Apply them, then have the stack measured again as a whole, by someone whose job is to
+  refute, before keeping it.
+- **Check once more after the last fix.** The final round of small repairs is where new damage comes from. Compare the finished file with the version before
+  the last edits, only for things that got lost: that ten-minute check found two broken words and a stray backing syllable.
 - **Clear and natural pull apart.** The synthetic guide's own words, sent through the voice conversion, were easier to
   understand than the sung takes and sounded less like a person: flatter, less breath. Ask which one the person wants
   before optimising a words-heard score.
@@ -84,6 +94,9 @@ Things that cost hours, or the whole result, when making songs end to end with a
   - "AI voice" turned out to mean template vibrato and boxy tone;
   - "mechanical" turned out to mean clock-like vibrato, no breath, one tone for the whole song, every syllable equally
     loud, and a fixed whistle in the band that had nothing to do with the voice (`scripts/band/detone.py`);
+  - "too hoarse, not human, just humming" turned out to mean a melody far above the person's range, and a rasp layer added to
+    make the voice "more human" (`scripts/check/range.py`, `references/vocals.md`);
+  - "too hairy" (a fuzz guitar) turned out to mean too much gain and too many fizzy layers, not a wall that was too big;
   - "doesn't explode" turned out to mean the master flattening the arc.
   Write each one down in the log.
 - **A named singer is a style reference, not a voice.** "Like that singer" becomes delivery (close, breathy, strained),

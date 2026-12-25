@@ -167,7 +167,7 @@ run; only `air` waits until it measures a dull band.
 
 | knob | default | up | down / off |
 |---|---|---|---|
-| `air.mix` | 0.5 | more top end made from the 2.5–6 kHz range (cymbal sizzle, pick edge) on `air.roles` (`scale` per role: strings 0.6) | 0 = off |
+| `air.mix` | 0.5 | more top end made from the 2.5–6 kHz range (cymbal sizzle, pick edge) on `air.roles` (`scale` per role: strings 0.6). Not on electric guitars: a listener heard that as "hairy" | 0 = off |
 | `air.only_if_top_below_db` | -10 | air also on a band that already has some top end | (lower) air only on very dull bands; `null` = always |
 | `drum_attack_db` | 2 | the start of each drum hit louder than its ring: drums stand out more on each hit, and the master limiter works harder | 0 = off |
 | `kick_duck_db` (below `kick_duck_below_hz` 150) | 3 | the bass's low end steps further aside on each kick | 0 = off |
@@ -315,6 +315,7 @@ Two measured lessons:
 | `front.density` | 0.25 | parallel compression + soft saturation: denser, closer, quiet syllables up | more natural dynamics; 0 = off |
 | `front.fx_duck_db` | 5 | reverb/echo step back further while the voice sings (they bloom in the gaps) | 0 = off |
 | `front.deess_last_db` | -8 | (higher, e.g. -6) fewer 's' sounds caught | (lower, e.g. -10) catches more; 0 = off. The LAST stage of the voice |
+| `front.deess_low` | 3.3-5.4 kHz, -13 dB, most 12 dB | (lower threshold) a softer "s" | (`max_db` 0) off. Converted voices hiss at 4-4.5 kHz, below the other de-esser: measured, an "s" was as loud as the vowels before it |
 | `front.deess_last_max_db` | 8 | the most the 's' band is turned down. If a lower threshold changes nothing, this cap is being hit: raise it (12–14) | |
 
 Measured lessons:

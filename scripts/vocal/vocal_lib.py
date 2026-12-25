@@ -351,6 +351,35 @@ def declick(x: np.ndarray, sr: int) -> tuple[np.ndarray, list[float]]:
     return y.astype(np.float32), fixed
 
 
+def band(x: np.ndarray, a: float, b: float, sr: int = SR) -> np.ndarray:
+    from scipy.signal import butter, sosfiltfilt
+    return sosfiltfilt(butter(4, [a, b], "bandpass", fs=sr, output="sos"), x)
+
+
+def moving_rms(x: np.ndarray, n: int) -> np.ndarray:
+    from scipy.ndimage import uniform_filter1d
+    return np.sqrt(np.maximum(uniform_filter1d(x ** 2, n), 0) + 1e-14)
+
+
+def consonant_mask(x: np.ndarray) -> np.ndarray:
+    """0-1 per sample (mono, 48 kHz): 1 where the voice is air and not cords (s, t, k, sh, f): nearly as much sound at 3-5.6 kHz as below 1.5 kHz"""
+    from scipy.ndimage import uniform_filter1d
+    hi, lo = moving_rms(band(x, 3000, 5600), 480), moving_rms(band(x, 150, 1500), 480); loud = hi > np.percentile(hi, 99) * 10 ** (-26 / 20)
+    return uniform_filter1d(np.clip((20 * np.log10(hi / lo) + 7) / 7, 0, 1) * loud, 240)
+
+
+def bright_consonants(x: np.ndarray, want=(-25., -25., -33.)) -> np.ndarray:
+    """system voices stop near 6 kHz, and an AI singer copies the dull "s" it is given. Noise above 5.6 kHz that follows the 3-5.6 kHz level, in the
+    consonants (a trace in the vowels). want = 5.6-8, 8-11, 11-15.5 kHz against 200-1000 Hz, dB: what a person's phone recording measured"""
+    from scipy.signal import welch
+    e = moving_rms(band(x, 3000, 5600), 240); w = np.clip(consonant_mask(x) + .06, 0, 1); n = np.random.default_rng(3).normal(0, 1, len(x)); y = x.copy()
+    def power(z, a, b): f, p = welch(z, SR, nperseg=4096); return p[(f >= a) & (f < b)].sum() + 1e-20
+    ref = power(x, 200, 1000)
+    for (a, b), d in zip(((5600, 8000), (8000, 11000), (11000, 15500)), want):
+        have = power(x, a, b); h = band(n, a, b) * e * w; y += h * np.sqrt(max(0., ref * 10 ** (d / 10) - have) / power(h, a, b))
+    return y
+
+
 def write_vocal(p, x: np.ndarray, sr: int = SR) -> list[float]:
     """write a finished vocal (mono or stereo -> stereo, 24 bit). Every vocal file of the pipeline goes through here,
     because every step that cuts, joins or synthesises can leave a click: lone clicks are repaired, printed and

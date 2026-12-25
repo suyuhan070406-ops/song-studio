@@ -107,12 +107,14 @@ python scripts/check/clarity.py $W --mix instrumental
 
 ```bash
 python scripts/vocal/guide.py $W                        # sung guide (TTS words + WORLD pitch + human gestures)
-python scripts/vocal/sing.py $W --seeds 2               # ACE-Step sings it over the band; best take per chunk
+python scripts/check/range.py $W                          # with their recording: is the melody in their range? Fix that first
+python scripts/vocal/sing.py $W --solo --noise 0.1 --seeds 3   # the AI sings it alone; best take per chunk, then comp.py per line
 python scripts/vocal/prepare_reference.py $W            # ONLY with the person's own recording + consent in song.json
 python scripts/vocal/convert_voice.py $W                #   (stop the ACE server first: scripts/band/ace_server.py --stop)
-python scripts/vocal/tune.py $W --lead vocal/lead_user.wav  # note centres onto the score (or vocal/lead.wav) -> *_tuned.wav
-python scripts/vocal/harmony.py $W --lead vocal/lead_user_tuned.wav   # if the spec has harmony sections
-python scripts/mix/mix_vocal.py $W --lead vocal/lead_user_tuned.wav --harmony vocal/harmony.wav
+python scripts/vocal/consonants.py $W                    # the take's own s, t, k back into the converted voice -> lead_user_cons.wav
+python scripts/vocal/tune.py $W --lead vocal/lead_user_cons.wav  # note centres onto the score (or vocal/lead.wav) -> *_tuned.wav
+python scripts/vocal/harmony.py $W --lead vocal/lead_user_cons_tuned.wav   # if the spec has harmony sections
+python scripts/mix/mix_vocal.py $W --lead vocal/lead_user_cons_tuned.wav --harmony vocal/harmony.wav
 python scripts/check/vocal_front.py $W --mix vocal          # in front of the band, or blended in?
 python scripts/check/natural.py $W --reference              # human or synthetic? the lead of the mix against their own recording
 python scripts/check/intelligibility.py $W --mix "$W/mix/vocal/<Title>.wav" --label vocal
@@ -122,16 +124,15 @@ If the vocal sounds mechanical (`references/vocals.md` has the why), the same st
 
 ```bash
 python scripts/vocal/convert_voice.py $W --loose 1 --passes 3 --doubles   # freer pitch, best pass per line, two doubles
-python scripts/vocal/body.py $W                                              # the chest of the voice back -> lead_body.wav
+python scripts/vocal/consonants.py $W                                        # the take's own s, t, k back
+python scripts/vocal/body.py $W --lead vocal/lead_user_cons.wav              # the chest of the voice back -> lead_body.wav
 python scripts/vocal/tune.py $W --lead vocal/lead_body.wav --keep-cents 20   # only what is really off, or skip it
 python scripts/vocal/harmony.py $W --lead vocal/lead_body_tuned.wav
-python scripts/vocal/delivery.py $W --lead vocal/lead_body_tuned.wav      # breath and grit per section -> lead_styled.wav
-python scripts/mix/mix_vocal.py $W --lead vocal/lead_styled.wav --harmony vocal/harmony.wav --doubles vocal/double_L.wav vocal/double_R.wav
+python scripts/mix/mix_vocal.py $W --lead vocal/lead_body_tuned.wav --harmony vocal/harmony.wav --doubles vocal/double_L.wav vocal/double_R.wav
 ```
 
-`run.py $W --from voice --loose 1 --passes 3 --doubles --body --delivery` runs exactly this. Three passes take three times as
-long as one: do it overnight, and hear the quick part first: `run.py $W --from delivery --to vocal_mix
---delivery` takes a minute.
+`run.py $W --from voice --loose 1 --passes 3 --doubles --body` runs exactly this. Three passes take three times as
+long as one: convert one verse and one chorus first and let the person hear them.
 
 - Pitch on the notes and words on time are measured per take (`vocal/pick.json`).
 - Words heard in the finished mix is the number that matters: about ±3 points is noise.

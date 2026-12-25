@@ -69,6 +69,10 @@ AI play each one alone, puts each through its own amp and stacks them. What make
 - **Left and right are different guitars**: their own written source, timing, pickup, pedal and speaker. Two takes of
   one source are nearly the same performance; their body adds up in the middle, on top of the voice and the bass.
   Measure the left/right correlation at 120-500 Hz: 0.7 is one guitar, near 0 is a wall.
+- **Less gain than you think.** Size comes from the number of simple parts, not from the pedal. A wall its listener called "too hairy"
+  was fixed at the same loudness by 10 dB less gain into the first stage, 6 dB less into the second, and by rolling off the layers that came
+  out of the generator's own fuzz amp above 2.9 kHz: 3-10 kHz fell by 5.5 dB, and how noise-like 2-6 kHz is went from 0.30 to 0.17
+  (`reports/guitar_wall.json`). The consonants of the voice live in the same place, so the words gain too.
 - **Make a ladder.** Every loud section is bigger than the last one, by a layer or by 1-1.5 dB, and grows once more
   halfway through. Three choruses with the same wall sound like one chorus played three times.
 - **Shrink before you grow.** If the guitars already peak in the bars before the big entrance, the entrance gets

@@ -18,7 +18,7 @@ corrected without a trace.
 How:
 - The take's timing offset is found first (singers are late), then where the singer really moves from note to
   note: every 10 ms frame belongs to one written note.
-- Octave slips are folded back to the written octave, frame by frame. A glide from or to a neighbour more than
+- Octave slips are folded back to the written octave, note by note (stray frames one by one). A glide from or to a neighbour more than
   half an octave away is left as sung.
 - Each note's centre (median of its middle) is moved by ONE constant shift, --strength of the way to the written
   pitch (default 90%: in tune, still human), so scoops, vibrato and falls stay. Within 6 cents: left alone. More
@@ -154,7 +154,11 @@ def make_plan(work: Path, src: Path, ranges, track: Path | None = None, strength
         row = {"i": i, "line": None, "syl": x["syl"], "t": round(x["t"], 2), "midi": p, "octave": 0, "off_cents": None, "what": "ok"}
         rows.append(row)
         if not len(w): row["what"] = "no room"; continue
-        c, r = fold(raw[w], p), raw[w]
+        r = raw[w]; c = fold(r, p)
+        q = r[(t[w] >= on[i] + 0.06 + 0.15 * d) & (t[w] <= x["t"] + lag + 0.85 * d) & np.isfinite(r)]
+        if len(q) >= 4:                                            # one octave per note: a note sung about a tritone off would otherwise
+            med = float(np.median(q)); k8 = 12 * np.round((p - med) / 12)      # flip between two octaves from frame to frame, and the converter sings that
+            with np.errstate(invalid="ignore"): c = np.where(np.abs(r - med) <= 7, r + k8, c)
         for j, near in ((i - 1, t[w] - on[i] < EDGE_S), (i + 1, on[min(i + 1, len(L) - 1)] - t[w] < EDGE_S)):
             if joined(min(i, j), max(i, j)) and abs(L[j]["midi"] - p) > 6:
                 with np.errstate(invalid="ignore"):

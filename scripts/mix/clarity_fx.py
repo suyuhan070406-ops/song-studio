@@ -23,7 +23,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
-AIR_ROLES = ["clean_guitar", "acoustic_guitar", "dist_guitar", "drums", "strings"]
+AIR_ROLES = ["acoustic_guitar", "drums", "strings"]      # not electric guitars: a guitar speaker gives nothing above 6 kHz, and added harmonics there are heard as "hairy"
 
 
 def _sos(kind, f, sr, order=2): return butter(order, f, kind, fs=sr, output="sos")

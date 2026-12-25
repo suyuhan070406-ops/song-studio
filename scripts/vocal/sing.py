@@ -2,7 +2,7 @@
 kept, its vocal pulled out with Demucs, and the takes are joined into one lead vocal gated to the written notes.
 
     python scripts/vocal/sing.py <work> [--chunks A,B] [--seeds 2 | --seeds 11,12] [--guide-db 3] [--noise 0.25]
-                                        [--strength 1.0] [--over FILE] [--max-chunk-s 90] [--steps 32] [--plan] [--build]
+                                        [--strength 1.0] [--over FILE] [--solo] [--max-chunk-s 90] [--steps 32] [--plan] [--build]
 
 Reads  <work>/vocal/guide.wav (scripts/vocal/guide.py), band/band_take.wav (else demo/demo_instrumental.wav),
        score/lyrics.json, score/tracks.json, score/form.json, song.json (style.caption, key)
@@ -31,6 +31,12 @@ How and why:
   that was still the guide's fell from a correlation of 0.45 to 0.3-0.35, with the notes as good as before. Then choose the best
   line of all rounds with comp.py. Notes: --noise is how CLOSE the cover starts to its source (1 = a copy);
   --strength below 1 lets the last steps run without it.
+- --solo: a cappella. The source is the guide alone, the caption asks for one singer alone in a dry room, and nothing has
+  to be separated from a band afterwards. On one full song the words heard in a take rose from about 78 % (best lines of
+  many takes over the band) to 81-96 % in the very first solo takes, without the watery sound a separated vocal has. Use
+  --noise 0.1 for most seeds (freer, clearer, now and then a wrong note) and 0.25 for one or two (every note right), then
+  comp.py. Chunks are cut shorter (45 s). The caption is song.json vocal.caption, else a plain one is made: ask for a clean,
+  relaxed, clearly pronounced voice. Words like "raspy", "cracked" or "slurred" are obeyed, and they cost the lyrics.
 - Lyrics carry the section tags from lyrics.json. A chunk's lyrics never start with an [Instrumental] tag:
   chunks whose lyrics opened with one still sang the right notes but lost most of the words, while the same
   song's chunks without it stayed clear.
@@ -94,6 +100,30 @@ def make_src(work: Path, ch: dict, guide: Path, backing: Path, guide_db: float, 
     return p
 
 
+def solo_caption(spec: dict) -> str:
+    v, st = spec.get("vocal") or {}, (spec.get("style") or {}).get("vocal") or {}
+    if v.get("caption"): return v["caption"]
+    return (f"Isolated lead vocal track, one {st.get('gender', '')} singer alone, a cappella, dry studio recording, close microphone. Warm natural voice, "
+            f"relaxed, clean healthy tone, sincere, every word pronounced clearly in {st.get('accent', 'standard American')} English, natural breaths between "
+            "phrases, long notes held plain and steady.").replace("one  singer", "one singer")
+
+
+def make_solo_src(work: Path, ch: dict, guide: Path, gtag: str) -> Path:
+    """the guide alone for one chunk"""
+    p = C.sub(work, "vocal", "takes") / f"{ch['name']}_src{gtag}.wav"
+    g, _ = C.read_audio(guide, SR); a, b = int(ch["t0"] * SR), int(ch["t1"] * SR); g = np.pad(g, ((0, max(0, b - len(g))), (0, 0)))[a:b].mean(1)
+    if np.abs(g).max() > 1e-4: g = V.bright_consonants(g.astype(np.float64))      # the system voice has no "s" above 6 kHz, and the singer copies it
+    f = int(.03 * SR); g[:f] *= np.linspace(0, 1, f); g[-f:] *= np.linspace(1, 0, f); g = g * (0.5 / (np.abs(g).max() + 1e-9))
+    C.write_audio(p, np.stack([g, g], 1).astype(np.float32), SR, "PCM_16"); (p.parent / f"{ch['name']}_lyrics.txt").write_text(ch["lyrics"])
+    return p
+
+
+def solo_vocal(take: Path, out: Path) -> Path:
+    """a take sung alone needs no separation: only the generator's steady 500 Hz whistles are taken out"""
+    from band.detone import detone
+    x, _ = C.read_audio(take, SR); C.write_audio(out, np.asarray(detone(x, SR)[0], np.float32), SR); return out
+
+
 def takes_for(work: Path, ch: dict) -> list[dict]:
     """every scored take of this chunk that was made for the current chunk start"""
     out = []
@@ -136,16 +166,17 @@ def main():
     ap.add_argument("--noise", type=float, default=0.25, help="ACE-Step cover noise (0 = from noise, 1 = copy)")
     ap.add_argument("--strength", type=float, default=1.0, help="share of the steps that follow the source (below 1: a freer performance)")
     ap.add_argument("--over", metavar="FILE", help="sing over this vocal (song length, e.g. vocal/lead_comp.wav) instead of the synthetic guide")
+    ap.add_argument("--solo", action="store_true", help="a cappella: the guide alone is the source, no band, no separation (clearer words)")
     ap.add_argument("--steps", type=int, default=32)
     ap.add_argument("--guidance", type=float, default=7.0)
-    ap.add_argument("--max-chunk-s", type=float, default=90.0)
+    ap.add_argument("--max-chunk-s", type=float, help="longest chunk (default 90, with --solo 45)")
     ap.add_argument("--device", default="cpu", help="Demucs device (cpu or mps)")
     ap.add_argument("--plan", action="store_true", help="print the chunk plan and stop")
     ap.add_argument("--build", action="store_true", help="no rendering: pick and join the takes already scored")
     a = ap.parse_args()
     work = C.work_dir(a.work)
     spec, form = C.load_spec(work), C.load_form(work)
-    plan = V.chunk_plan(work, a.max_chunk_s)
+    plan = V.chunk_plan(work, a.max_chunk_s or (45.0 if a.solo else 90.0))
     if not plan:
         sys.exit("nothing is sung: score/lyrics.json has no lines")
     for ch in plan:
@@ -165,7 +196,7 @@ def main():
     if not 0 < a.strength <= 1 or not 0 <= a.noise <= 1: sys.exit("--strength is above 0 and up to 1, --noise is 0 to 1")
     sung = C.in_work(work, a.over) if a.over else guide
     if not sung.exists(): sys.exit(f"--over: {sung} does not exist")
-    gtag = f"_g{a.guide_db:+.0f}" + (f"_over-{sung.stem}" if a.over else "")
+    gtag = ("_solo" if a.solo else f"_g{a.guide_db:+.0f}") + (f"_over-{sung.stem}" if a.over else "")
     free = f"_st{round(a.strength * 100)}" if a.strength < 1 else ""
     tk = C.sub(work, "vocal", "takes")
     V.keep_awake()
@@ -174,13 +205,13 @@ def main():
         from band import ace_client as A
         if not A.health():
             sys.exit(f"the ACE-Step server does not answer at {C.ACE_URL}: start it with python scripts/band/ace_server.py")
-        backing = V.backing_track(work)
-        print(f"backing: {backing.relative_to(work)}; guide {a.guide_db:+.1f} dB over it; noise {a.noise}; seeds {seeds}")
-        caption = spec.get("style", {}).get("caption", "")
+        backing = None if a.solo else V.backing_track(work)
+        print((f"a cappella over {sung.name}" if a.solo else f"backing: {backing.relative_to(work)}; guide {a.guide_db:+.1f} dB over it") + f"; noise {a.noise}; seeds {seeds}")
+        caption = solo_caption(spec) if a.solo else spec.get("style", {}).get("caption", "")
         for ch in plan:
             if ch["name"] not in want:
                 continue
-            src = make_src(work, ch, sung, backing, a.guide_db, gtag)
+            src = make_solo_src(work, ch, sung, gtag) if a.solo else make_src(work, ch, sung, backing, a.guide_db, gtag)
             dur = (len(C.read_audio(src)[0]) / SR)
             for seed in seeds:
                 name = f"{ch['name']}_n{round(a.noise * 100)}{free}{gtag}_s{seed}"
@@ -193,7 +224,8 @@ def main():
                 if sc.exists() and abs(C.read_json(sc).get("offset_s", -1) - ch["t0"]) < 1e-3:
                     continue
                 print(f"  separating and scoring {name}", flush=True)
-                sep = V.separate_vocals(take, tk / "sep" / f"{name}_vocals.wav", a.device)
+                sep = tk / "sep" / f"{name}_vocals.wav"; sep.parent.mkdir(exist_ok=True)
+                sep = solo_vocal(take, sep) if a.solo else V.separate_vocals(take, sep, a.device)
                 r = M.score(work, sep, offset=ch["t0"], guide=guide)
                 C.write_json(sc, r)
                 print(f"  {name}: {M.summary_line(r)}", flush=True)
@@ -215,7 +247,7 @@ def main():
     lm = M.score(work, lead, 0.0, guide=guide)
     C.write_json(work / "vocal" / "pick.json",
                  {"plan": plan, "picks": picks, "takes": {ch["name"]: takes_for(work, ch) for ch in plan},
-                  "settings": {"guide_db": a.guide_db, "noise": a.noise, "strength": a.strength, "over": a.over, "steps": a.steps, "guidance": a.guidance},
+                  "settings": {"solo": a.solo, "guide_db": a.guide_db, "noise": a.noise, "strength": a.strength, "over": a.over, "steps": a.steps, "guidance": a.guidance},
                   "lead_metrics": {k: v for k, v in lm.items() if k != "heard"}})
     print(f"wrote vocal/lead.wav (gated to the notes) and vocal/lead_ungated.wav")
     print(f"  lead: {M.summary_line(lm)}")

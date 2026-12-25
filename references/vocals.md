@@ -19,13 +19,33 @@ Hard rules:
 - A common wish is "the voice just must not sound AI; judge the music". Work on the music, and on the
   vocal only until it stops sounding machine-made.
 
+## First: does the melody fit the voice? (`scripts/check/range.py`)
+
+Ask for half a minute of the person's normal speech before the melody is final, and run `range.py`. Speech sits near the bottom of
+a voice; singing up to about an octave above it sounds like that person. Further up there is nothing to copy: a converter
+paints a low voice onto high notes, and the result has weak fundamentals, hollow vowels and words nobody can tell apart.
+
+This was the most expensive mistake on record. A full song had its melody 15-20 semitones above the person's speech. A week of repairs
+(body, odd partials, breath, grit, equalisers, louder faders) each measured a little better, and the person's verdict was
+"too hoarse, not a human voice at all, and in the choruses it is just humming". The same melody one octave lower, sung
+and converted again, in the same evening:
+
+| | an octave too high | in the person's range |
+|---|---|---|
+| likeness to the person's recording (their own two recordings: 0.85) | 0.67 | 0.89 |
+| words a recogniser caught in the first chorus, whole mix, big guitar wall | 30 % | 93 % |
+
+So when a voice "doesn't sound human", check in this order: **range, then the sung take, then any layer added on top, and only then
+the mix.** Write `vocal.range` in `song.json` from what `range.py` prints. To move a finished song: lower the lead's octave numbers in
+`song.json`, run from `score` to `guide`, and sing again; chords and band stay.
+
 ## The chain
 
 ```
 TTS words -> WORLD pitch to the notes (guide) -> expressive gestures -> ACE-Step sings over the band
   -> Demucs separates the vocal -> scored, best take per chunk (or per line: comp) -> gated to the notes
   -> (pitch plan checked against the score, loosened -> Seed-VC, several passes: own timbre)
-  -> harmony from the lead -> (breath and grit per section) -> vocal chain, doubles, echo throws + mix
+  -> harmony from the lead -> vocal chain, doubles, echo throws + mix
 ```
 
 Every arrow loses a little. Keep the chain as short as the deliverable allows.
@@ -60,6 +80,16 @@ One re-sing with this guide, compared with the template guide:
 Whether that reads as human or as wobbly is an ear decision. Make an A/B excerpt and ask.
 
 ## Singing (`scripts/vocal/sing.py`)
+
+**Sing it alone: `--solo`.** The guide alone is the source and the caption asks for one singer in a dry room. No band to be separated
+from, so no watery residue, and clearer words: 81-96 % heard in the very first solo takes, where the best lines of many
+takes over the band reached 78 %. A 40 s chorus takes one to two minutes. `--noise 0.1` is freer and clearer with a wrong note now and then,
+`--noise 0.25` has every note right: sing both, then comp.
+
+**The caption is a singing instruction.** "Raspy", "cracked", "slurred", "half whispered" were obeyed, and cost the lyrics. Ask for a clean,
+relaxed voice and clear words. If the person wants an edge, let it come from the take, not from a layer afterwards.
+
+Over the band (without `--solo`):
 
 See references/ace-step.md:
 - guide about +3 dB over the band;
@@ -96,11 +126,11 @@ What people hear as a machine measured as six things, and each has its tool:
 | vibrato like a clock, pitch held too still | `convert_voice.py --loose 1` | wobble inside held notes 17 -> 7 cents on a full song; the curve moves about 15 cents (std), so it stays in tune |
 | one unlucky conversion of a line | `convert_voice.py --passes 3` or more | one hard passage: 53% of the words heard in one pass, 89% in another |
 | hollow, pipe-like low and middle notes, some sounding an octave high | `body.py` | notes with their odd partials 14 dB or more under the even ones: 20% of one register before, none after; 12 hollow notes on a second song, none after |
-| the same clean tone in every section | `delivery.py` | a verse as breathy as the person's own recording, a chorus with half of the missing rasp back; notes on pitch and lost unchanged |
+| a low voice pushed up an octave and more | `check/range.py`, then move the melody | see the first section: nothing else on this list comes close |
 | one bare voice in a big chorus | `mix_vocal.py --doubles` | two other takes, 9–11 dB under the lead |
 | every chorus note equally loud | gentler compression in loud sections (`references/mixing.md`) | level spread between the notes of a chorus line 0.5 -> 2.4 dB |
 
-`run.py <work> --loose 1 --passes 3 --doubles --body --delivery` does all but the last. Then measure with `check/natural.py`, and let the
+`run.py <work> --solo --loose 1 --passes 3 --doubles --body` does all but the first and the last. Then measure with `check/natural.py`, and let the
 person compare one verse and one chorus with the version before.
 
 **Sung takes before the guide's own words.** The guide itself can be sent through the conversion. Its words come out
@@ -207,6 +237,25 @@ the step's report. The burst of a "t" or a "k" is wider and stays.
 - Mix it about 6 dB under the lead, slightly off-centre. If it costs intelligibility, lower it to about 8 dB
   under.
 
+## Consonants: what a conversion swallows (`scripts/vocal/consonants.py`)
+
+A converter rebuilds the vowels and loses the air. In measured conversions s, t, k, sh and f came back 10-25 dB weaker than they were sung, and
+with them went part of the words. They are noise from the mouth and carry next to no timbre, so `consonants.py` puts the sung take's own ones back,
+at the moments it sang them, above 3.2 kHz, 3 dB under the take. Run it straight after the conversion, before tuning (same timing needed).
+A synthetic top end (an exciter) is not a replacement: it follows the vowels.
+
+The same script gives the syllables their loudness back (`--syllables`, on by default): a converter makes some words sink and others jump. Draw fader
+rides only after this step.
+
+**Then tame the hiss.** The restored "s" sits at 4-4.5 kHz, and every presence boost lifts it: in one mix it was as loud as the vowels. The rig's
+`front.deess_low` handles it. Do not overdo it: 10 dB down cost consonants the words needed, 5-7 dB was right.
+An "s" held for half a second or more is a take's mistake, not a style: keep about a quarter of a second of it. Keep its END when it opens the next
+syllable (sh-ining, st-op), its BEGINNING when it closes a word (pas-s), and look 0.2 s ahead for the vowel: in "stop" the t sits between. An
+automatic cut that missed this swallowed the t and half the vowel, and only a check of every edit against the uncut version found it.
+
+System voices stop near 6 kHz, and the AI singer copies the dull "s" of the guide. `sing.py --solo` therefore gives the guide's consonants a top
+first; the takes came back with "s" sounds 10-20 dB stronger at 8-11 kHz.
+
 ## Body: the chest of a converted voice (`scripts/vocal/body.py`, optional)
 
 A conversion learns the timbre mostly from speech and then sings an octave or more above it. What it gets wrong is always the
@@ -223,14 +272,21 @@ same: the fundamental of low and middle notes is too weak, the 2nd partial too s
   of singing that read an octave high against 1 s.
 - Run it on the doubles too. Hollow doubles are masked while they are quiet and come out when they are raised.
 
-## Delivery: breath and grit (`scripts/vocal/delivery.py`, optional)
+## Delivery: breath and grit (`scripts/vocal/delivery.py`, not recommended)
+
+**Tried on a finished song, and the person hated it.** "Too hoarse. Not a human voice at all." The numbers had looked right (as much
+noise between the harmonics as in their own recording), but the layer trembles 15-90 times a second, and that is what a damaged voice
+does. In 0.9-4 kHz the trembling went from 6 % to 28 % (`natural.py`, "rough"; a clean singer 4-8), and the words heard in
+the solo voice fell from 72 % to 58 %. A solo vocal hid it; the mix, which cuts the low mids, brought it out. Grit is therefore off
+unless `--grit` is given. What the tool does, for the record:
+
 
 A layer under the finished lead. The voice itself is not touched, so words, pitch and timbre stay.
 - **Breath:** a whisper made from the voice's own mouth shapes, with noise instead of vocal cords, above 1.8 kHz. "s"
   sounds are left out. Default: 3 dB under the voice's own sound up there in verses, 1 dB in an outro, 2 dB in choruses,
   where the noise beats with the vocal cords (`pulse`) so that it melts into the pressed tone.
-- **Grit:** what a soft saturation adds to the voice, below 3.5 kHz, trembling at random. Default: 0.26 in choruses, 0.32 in
-  the last one, a trace in a bridge, none elsewhere.
+- **Grit:** what a soft saturation adds to the voice, below 3.5 kHz, trembling at random. The rig's values (0.26 in choruses, 0.32 in
+  the last one, a trace in a bridge) count only with `--grit 1`; the default is 0.
 - **Rasp is noise, not harmonics.** Plain saturation made a chorus buzzier: the gaps between the harmonics at 4-7.5 kHz
   stayed 24 dB deep. Pulsed breath plus trembling grit brought them to 13 dB; the person's own recording had 6.
 - Rules per section are in `rig.json` (`vocal.delivery`, see `references/rig.md`). `--breath 3` or `--grit 0.5` shifts the whole

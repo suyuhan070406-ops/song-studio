@@ -2,7 +2,7 @@
 each through its own amp, growing from chorus to chorus.
 
     python scripts/band/guitar_wall.py <work> --sections "Chorus 1,Chorus 2,Final Chorus" [--ladder 1.5,3,4.5]
-    ... [--rhythm "1:1.5,2.5:.5,3:1"] [--amps own|both] [--seeds 1] [--parts-only] [--stack-only]
+    ... [--rhythm "1:1.5,2.5:.5,3:1"] [--amps own|both] [--grain 0..1] [--seeds 1] [--parts-only] [--stack-only]
 
 1. writes the parts from the chords (score/form.json): LOW = root, fifth, octave; COLOUR = the pair of notes that names the chord
    (3rd and 7th). A colour note a semitone from a note the singer holds is swapped for another chord note.
@@ -19,6 +19,9 @@ Why it is built like this
 - Two takes of one source are nearly the same performance: they add up in the middle, where the voice, the bass and the kick are.
   Each side has its own source here, with its own timing, guitar and amp.
 - Body (120-500 Hz) belongs on the sides. The bass owns everything below 100 Hz, the voice the middle at 1-4 kHz.
+- Thick is not hairy. The first wall built with this tool was the right size and "too hairy" to its listener. 10 dB less into the first
+  stage, 6 dB less into the second and less asked of the octaves above 2.9 kHz halved the noise between 2 and 6 kHz at the same
+  loudness, and left the voice its consonants. That is now the default; --grain 1 is the old, dirty one.
 - Size comes from contrast: thin and narrow the guitars in the bar or two before the entrance, and make each chorus bigger than the
   last (--ladder). Turning everything up only makes the master turn the verses down.
 """
@@ -42,6 +45,7 @@ GUITAR = {("own", "L"): (27, "solo electric guitar, {}, clean direct signal, no 
 WORDS = {"low": "low power chords", "colour": "ringing two-note chords on the middle strings"}
 AMP = {("low", "L"): dict(gain=30., second=14., cab="warm", body=2.5, scoop=-3.), ("low", "R"): dict(gain=27., second=12., cab="bright", body=3.5, scoop=-3.5, low_cut=85.),
        ("colour", "L"): dict(gain=26., second=12., cab="bright", low_cut=170., scoop=-1.), ("colour", "R"): dict(gain=24., second=11., cab="warm", low_cut=150., scoop=0., tone=2.)}
+LESS = np.array([0, 0, 0, 0, -2., -9., -14.])      # how much less of each octave a smooth wall is asked for, dB (own amps get 45 % of it, they are cleaner to begin with)
 PAN = {"low": 1.0, "colour": .85}; LEVEL = {"low": 0., "colour": -4.}; CUT = {"low": 100., "colour": 200.}
 
 
@@ -92,24 +96,32 @@ def bands(y: np.ndarray) -> np.ndarray:
     return np.array([10 * np.log10(P[(f >= a) & (f < 2 * a)].sum() / T + 1e-12) for a in OCT])
 
 
-def voice_amp(x: np.ndarray, kind: str, amp: str, side: str, on: np.ndarray) -> np.ndarray:
+def voice_amp(x: np.ndarray, kind: str, amp: str, side: str, on: np.ndarray, grain: float = 0.) -> np.ndarray:
     """one performance through its amp, three quarters of the way to the layer's tone, 0.1 RMS where it plays"""
     import guitar_amp as A
     from scipy.signal import butter, fftconvolve, sosfiltfilt
-    if amp == "own": y = A.fuzz(x, **AMP[kind, side])
+    k = AMP[kind, side]; soft = (1 - grain) * (.45 if amp == "own" else 1.)
+    if amp == "own": y = A.fuzz(x, **dict(k, gain=k["gain"] - 10 * (1 - grain), second=k["second"] - 6 * (1 - grain)))
     elif side == "R": z = x / (np.percentile(np.abs(x[on]), 99) + 1e-9); y = np.tanh(3.2 * z + .1) - np.tanh(.1)
     else: y = x
     y = sosfiltfilt(butter(4, CUT[kind], "highpass", fs=SR, output="sos"), y)
     for _ in range(2):
-        d = np.clip((np.array(TONE[kind]) - bands(y[on])) * .75, -10, 10); d -= d[1:6].mean(); f = [a * 1.414 for a in OCT]
+        d = np.clip((np.array(TONE[kind]) + soft * LESS - bands(y[on])) * .75, -10 - 6 * soft, 10); d -= d[1:6].mean(); f = [a * 1.414 for a in OCT]
         y = fftconvolve(y, A.minphase([[1, d[0]]] + [[a, b] for a, b in zip(f, d)] + [[20000, d[-1]]]))[:len(y)]
     return y / (np.sqrt(np.mean(y[on] ** 2)) + 1e-12) * .1
+
+
+def hair(y: np.ndarray) -> tuple[float, float]:
+    """(3-10 kHz against 120-1200 Hz in dB, how noise-like 2-6 kHz is: 0 = tones, 1 = hiss). About -11 and 0.17 was smooth, -6 and 0.31 "too hairy"."""
+    W = 8192; m = y[:, 0]; m = m[:len(m) // W * W].reshape(-1, W); m = m[(m ** 2).mean(1) > .05 * (m ** 2).mean()] * np.hanning(W); S = np.abs(np.fft.rfft(m, axis=1)) ** 2 + 1e-18; f = np.fft.rfftfreq(W, 1 / SR); P = S.mean(0)
+    q = S[:, (f > 2000) & (f < 6000)]; return 10 * np.log10(P[(f > 3000) & (f < 10000)].sum() / P[(f > 120) & (f < 1200)].sum()), float(np.median(np.exp(np.log(q).mean(1)) / q.mean(1)))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0]); ap.add_argument("work"); ap.add_argument("--sections", required=True, help="where the wall plays, comma separated, in order")
     ap.add_argument("--ladder", help="dB over the old distorted stem per section (default 1.5, 3, 4.5, ..)"); ap.add_argument("--rhythm", help='strums as beat:length, e.g. "1:1.5,2.5:.5,3:1"')
     ap.add_argument("--amps", choices=("own", "both"), default="own"); ap.add_argument("--seeds", type=int, default=1); ap.add_argument("--noise", default="0.35,0.4")
+    ap.add_argument("--grain", type=float, default=0., help="0 = smooth and thick (default), 1 = dirty and hairy")
     ap.add_argument("--parts-only", action="store_true"); ap.add_argument("--stack-only", action="store_true"); a = ap.parse_args()
     work = C.work_dir(a.work); form = C.load_form(work); names = [s.strip() for s in a.sections.split(",") if s.strip()]
     if bad := [n for n in names if not form.has(n)]: ap.error(f"no section called {bad}; there are {form.names(False) + [s['name'] for s in form.subsections]}")
@@ -133,7 +145,7 @@ def main():
     for p in parts:
         _, kind, amp, side = p.split(" "); f = work / "band" / "parts" / p.replace(" ", "_").lower() / "performance.wav"
         if not f.exists(): sys.exit(f"missing {f}: run without --stack-only")
-        x = C.read_audio(f, SR)[0].mean(1).astype(np.float64); x = np.pad(x, (0, max(0, N - len(x))))[:N]; y = voice_amp(x, kind, amp, side, on)
+        x = C.read_audio(f, SR)[0].mean(1).astype(np.float64); x = np.pad(x, (0, max(0, N - len(x))))[:N]; y = voice_amp(x, kind, amp, side, on, min(1., max(0., a.grain)))
         ang = ((-1 if side == "L" else 1) * PAN[kind] * (1. if amp == "own" else .9) + 1) * np.pi / 4; wall += np.stack([y * np.cos(ang), y * np.sin(ang)], 1) * 1.414 * 10 ** (LEVEL[kind] / 20)
     from pedalboard import Pedalboard, PeakFilter
     m, s = wall.mean(1), (wall[:, 0] - wall[:, 1]) / 2; m = Pedalboard([PeakFilter(2200, -3, .7), PeakFilter(350, -2, .9)])(np.stack([m, m]).astype(np.float32), SR)[0]; wall = np.stack([m + s, m - s], 1)      # the middle opens for the voice
@@ -146,8 +158,8 @@ def main():
     for nm, (t0, t1) in span.items():
         i, j = int(t0 * SR), min(N, int(t1 * SR)); z, q = wall[i:j], R[i:j]; b = body(z); lr = bands(z[:, 0]) - bands(z[:, 1]) + 20 * np.log10(rms(z[:, 0]) / rms(z[:, 1]))
         rep[nm] = {"over_reference_db": round(20 * np.log10(rms(z) / rms(q)), 1), "body_over_reference_db": round(20 * np.log10(rms(b) / rms(body(q))), 1), "left_right_correlation_120_500": round(float(np.corrcoef(b.T)[0, 1]), 2),
-                   "left_minus_right_db_per_octave": {str(o): round(float(v), 1) for o, v in zip(OCT, lr)}}
-        print(f"{nm}: {rep[nm]['over_reference_db']:+.1f} dB over {ref.stem}, body {rep[nm]['body_over_reference_db']:+.1f} dB, left/right correlation {rep[nm]['left_right_correlation_120_500']}")
+                   "fizz_db": round(hair(z)[0], 1), "noise_like_2_6k": round(hair(z)[1], 2), "left_minus_right_db_per_octave": {str(o): round(float(v), 1) for o, v in zip(OCT, lr)}}
+        print(f"{nm}: {rep[nm]['over_reference_db']:+.1f} dB over {ref.stem}, body {rep[nm]['body_over_reference_db']:+.1f} dB, left/right correlation {rep[nm]['left_right_correlation_120_500']}, fizz {rep[nm]['fizz_db']} dB, noise-like {rep[nm]['noise_like_2_6k']}")
     pk = float(np.abs(wall).max()); had = next((p for p in stems if p.stem.endswith("Wall Guitars")), None); num = max([int(p.stem[:2]) for p in stems if p.stem[:2].isdigit() and int(p.stem[:2]) < 9] or [8]) + 1
     out = had or work / "stems" / f"{min(num, 8):02d}b Wall Guitars.wav"; C.write_audio(out, wall, SR, "FLOAT" if pk > .999 else "PCM_24")
     C.write_json(work / "reports" / "guitar_wall.json", {"reference": ref.name, "sections": rep, "amps": amps}); C.log(work, f"guitar_wall.py: {json.dumps(rep)}"); print("wrote", out)

@@ -1,4 +1,4 @@
-"""How human, or how synthetic, does a voice measure? Five traits that people hear as "a machine" without being able to
+"""How human, or how synthetic, does a voice measure? Six traits that people hear as "a machine" without being able to
 name them. No words are recognised and nothing is judged: compare versions, or compare with the person's own recording.
 
     python scripts/check/natural.py <work> [FILE ...] [--reference [FILE]] [--from S] [--to S] [--label NAME]
@@ -18,6 +18,10 @@ What the numbers mean (WORLD analysis, only where the voice sounds; notes = stea
              near 1 in every note, a person's changes; "at" = its rate in Hz, +- how much the rate differs between notes.
              convert_voice.py --loose lowers wobble and clock.
   level      how much the loudness moves inside a note, dB, a steady fade taken out. Near 0 = held like an organ key.
+  rough      how much the loudness trembles 20-90 times a second inside a note, % (measured in 0.9-4 kHz). Clean singing
+             measured 4-8, a person talking up to 10. A lead with a grit layer measured 28, and its listener called it hoarse and
+             "not a human voice at all". Measured above 900 Hz because rasp hides under the low mids of a solo vocal and
+             comes out when the mix cuts them.
   top        6-12 kHz against 1-4 kHz, dB: the air of consonants and breath. Very low = the dull top of a converter.
 Read them together and against a reference: breathy is not better than clear, and speech has few long notes. A voice that
 measures natural can still sound wrong. The person's ears decide. Takes about half a minute per minute of song.
@@ -35,7 +39,7 @@ import vocal_lib as V
 SR, FPS = 24000, 200                      # analysis rate; pitch frames per second
 BLOCK = 20 * SR                          # a song is analysed in pieces: the noise analysis of a whole one fills the memory
 KEYS = (("breath_db", "breath", "6.1f"), ("jitter_cents", "jitter", "5.1f"), ("wobble_cents", "wobble", "5.1f"), ("vibrato_clock", "clock", "5.2f"),
-        ("vibrato_hz", "at", "4.1f"), ("vibrato_hz_spread", "+-", "4.1f"), ("level_move_db", "level", "5.1f"), ("top_db", "top", "6.1f"), ("notes", "notes", "5d"))
+        ("vibrato_hz", "at", "4.1f"), ("vibrato_hz_spread", "+-", "4.1f"), ("level_move_db", "level", "5.1f"), ("rough_pct", "rough", "5.1f"), ("top_db", "top", "6.1f"), ("notes", "notes", "5d"))
 
 
 def smooth(z: np.ndarray, k: int) -> np.ndarray:
@@ -78,6 +82,7 @@ def measure(x: np.ndarray) -> dict:
         if d.std() > 5 and len(lags) > 8:                          # less is not a vibrato
             s = [float(np.dot(d[:-k], d[k:]) / np.sqrt(np.dot(d[:-k], d[:-k]) * np.dot(d[k:], d[k:]) + 1e-9)) for k in lags]
             clock.append(max(0.0, max(s))); rate.append(FPS / lags[int(np.argmax(s))])
+    r["rough_pct"] = roughness(x, [(a, b) for a, b in zip(e, e[1:]) if b - a > 0.2 * FPS])
     r["notes"] = len(jit); med = lambda v: float(np.median(v)) if v else None
     r.update(jitter_cents=med(jit), wobble_cents=med(wob), vibrato_clock=med(clock), vibrato_hz=med(rate),
              vibrato_hz_spread=float(np.std(rate)) if len(rate) > 1 else None, level_move_db=med(lev))
@@ -85,6 +90,18 @@ def measure(x: np.ndarray) -> dict:
         P = (np.abs(np.fft.rfft(x[:len(x) // 4096 * 4096].reshape(-1, 4096) * np.hanning(4096), axis=1)) ** 2).sum(0); hz = np.fft.rfftfreq(4096, 1 / SR)
         r["top_db"] = 10 * np.log10((P[hz > 6000].sum() + 1e-20) / (P[(hz > 1000) & (hz < 4000)].sum() + 1e-20))
     return {k: (round(float(v), 2) if isinstance(v, (float, np.floating)) and np.isfinite(v) else v if isinstance(v, int) else None) for k, v in r.items()}
+
+
+def roughness(x: np.ndarray, runs: list[tuple[int, int]]) -> float | None:
+    """trembling of the loudness, 20-90 Hz, inside held notes, % of the level; runs = notes in pitch frames"""
+    from scipy.signal import butter, hilbert, sosfiltfilt
+    if len(x) < SR: return None
+    y = sosfiltfilt(butter(3, [900, 4000], "bandpass", fs=SR, output="sos"), x); e = np.abs(hilbert(y))
+    e = sosfiltfilt(butter(4, 95, "lowpass", fs=SR, output="sos"), e); m = sosfiltfilt(butter(2, [20, 90], "bandpass", fs=SR, output="sos"), e); hop = SR // FPS; v, w = [], []
+    for a, b in runs:
+        i, j = (a + 8) * hop, (b - 8) * hop
+        if j - i > SR // 10 and e[i:j].mean() > 1e-6: v.append(np.sqrt(np.mean(m[i:j] ** 2)) / e[i:j].mean() * 100); w.append(j - i)
+    return float(np.average(v, weights=w)) if v else None
 
 
 def default_vocal(work: Path) -> Path | None:

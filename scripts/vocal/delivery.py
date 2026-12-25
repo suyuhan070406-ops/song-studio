@@ -1,5 +1,10 @@
-"""How the finished lead is delivered: close and breathy in the quiet sections, a little rough in the loud ones. Optional,
-between the finished lead (converted, tuned) and the vocal mix.
+"""How the finished lead is delivered: close and breathy in the quiet sections. Optional and seldom needed, between the
+finished lead (converted, tuned) and the vocal mix.
+
+GRIT IS OFF unless --grit is given, for a reason: on a finished song the person heard this layer as "too hoarse, not a human
+voice at all". The trembling of the loudness above 900 Hz went from 6 % to 28 % (check/natural.py, "rough"), and the words
+heard in the solo vocal fell from 72 % to 58 %. If a voice sounds like a machine, first check that the melody sits in
+the person's range (check/range.py) and that the take itself is well sung. A texture painted on afterwards is not a performance.
 
     python scripts/vocal/delivery.py <work> [--lead vocal/lead_user_tuned.wav] [--out vocal/lead_styled.wav]
                                             [--breath DB] [--grit X] [--rig FILE]
@@ -32,7 +37,7 @@ This is a texture, not another singer: describe the wish in such words ("close, 
 
 Settings (rig.json "vocal" -> "delivery"): two lists of rules, the first rule that fits a section counts ("when": as
 everywhere in the rig, references/rig.md); a section with no rule gets nothing of that layer. --breath adds dB to every
-section, --grit multiplies: quick variants for an A/B. Level and position in the mix are mix_vocal.py's work.
+section, --grit X turns the grit on at X times the rig's values. Level and position in the mix are mix_vocal.py's work.
 """
 from __future__ import annotations
 import argparse, sys
@@ -102,7 +107,7 @@ def grit(x: np.ndarray, below_hz: float, shake: float = 0.75, drive: float = 3.5
     return q * np.clip(1 + shake * r / (r.std() + 1e-12), 0, 2.2)
 
 
-def style(x: np.ndarray, spans, D: dict, secs, more_breath: float = 0.0, more_grit: float = 1.0) -> tuple[np.ndarray, list[dict]]:
+def style(x: np.ndarray, spans, D: dict, secs, more_breath: float = 0.0, more_grit: float = 0.0) -> tuple[np.ndarray, list[dict]]:
     """x = the lead (mono, 48 kHz), spans = vocal_lib.sung_spans -> (the lead with its layers, what every span got)"""
     out, rep, f = x.copy(), [], int(FADE * SR)
     for t0, t1, sec in spans:
@@ -126,7 +131,7 @@ def main():
     ap.add_argument("--lead", help="the finished lead (default: the most finished one in vocal/)")
     ap.add_argument("--out", default="vocal/lead_styled.wav")
     ap.add_argument("--breath", type=float, default=0.0, metavar="DB", help="more (+) or less (-) breath everywhere, dB")
-    ap.add_argument("--grit", type=float, default=1.0, metavar="X", help="multiply the grit everywhere (0 = none)")
+    ap.add_argument("--grit", type=float, default=0.0, metavar="X", help="grit in the loud sections, times the rig's values (default 0 = none; listeners heard it as hoarse)")
     ap.add_argument("--rig", help="rig file (default <work>/rig.json)")
     a = ap.parse_args()
     work = C.work_dir(a.work); out = C.in_work(work, a.out)
