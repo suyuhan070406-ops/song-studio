@@ -85,6 +85,9 @@ down instead, and a voice that is set relative to the band rides up with it. Siz
 - **A melody above the wall needs its own notes, not a band.** For a violin or a lead line, dip the wall at the pitch
   of each written note and an octave above it (6-9 dB, cross-faded over 50 ms or more), so the hole moves with
   the tune. Then check every note against everything else at its own pitch: a median hides the one that drowns.
+- **If a top note never spoke, have it played.** A generated string section sometimes skips the highest note of the tune.
+  Let the AI play the melody alone (`perform_part.py`), tune it to the section, and tuck it 5-8 dB under; louder than
+  the section on any note and it steps out as a soloist.
 - **Turn the old distorted stem down or keep only its top** where the new wall plays. Two walls are mud.
 - **The last chord should ring, not stop**, but under whatever comes next: measure it against the first quiet note.
 - **Where the singer breathes, let the wall step forward** 3-4 dB, back before the next word.
@@ -96,6 +99,8 @@ with the stem's own material:
 
 - **A fill that stops halfway**: copy the same beats from a bar where it was played, cut about 10 ms ahead of
   the beat, 5 ms joints. Use a different donor for each repair.
+  Look at the last 50 ms of the piece you copy: the next downbeat often starts early, and its cut-off front turns into a
+  stutter before the real one.
 - **Crashes that bloom a tenth of a second late** (separation eats their front): lay the first 0.2 s of a good
   crash, above 3.5 kHz, on the downbeat.
 - **Stray single hits in a passage with no drums written**: silence the stem there.
