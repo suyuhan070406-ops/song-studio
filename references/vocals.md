@@ -54,9 +54,22 @@ Every arrow loses a little. Keep the chain as short as the deliverable allows.
 
 - macOS text-to-speech speaks each word with a standard-accent English voice. Pick by accent, not by the
   person's accent: "learn my timbre, not my pronunciation" is a common request.
-- WORLD (pyworld) replaces the pitch with the written note and stretches the vowel to the note length,
-  keeping consonants at their natural length so words stay clear.
+- WORLD (pyworld) replaces the pitch with the written note.
+- **Each lyric line is sung through** (`scripts/vocal/legato.py`). The vowels of every word are found from the sound, only they are
+  stretched, and each is held until just before the next consonant. Consonants keep a speaker's length. One pitch line runs
+  through the whole lyric line, with a slide of 0.13–0.25 s around every change of note, and the line gives up about a third of a
+  second at its end for a breath.
 - Measure it before using it: the guide should have 98–100% of its pitch within 50 cents of the notes.
+
+### A voice that keeps breaking off
+
+"There are gaps in the middle" is usually the guide's fault, not the singer's. When each spoken word is stretched as a whole, its closing
+s, v or t is stretched too: 0.2–0.5 s of near silence in the middle of a line written without a rest. The AI singer copies the hole
+exactly, and no mix or edit fills it. In one song the chorus lines had 0.6–1.4 s of such holes each; with a sung-through guide the same
+singer, seed and settings left 0–0.4 s, all of it real consonants, words heard went from 91 to 100 %, and the new note was reached 55 ms
+after the beat instead of 90. So look at the level inside each line first, compare it with the guide's, and repair the guide.
+
+`--slide 0.7` is crisper, `1.4` lazier. `--by-word` is the older guide.
 
 ### Why the guide needs to be expressive
 
@@ -64,7 +77,7 @@ The AI singer copies the guide's pitch movement. With a guide whose vibrato is o
 the finished vocal's fine pitch movement measured almost identical to the guide (12–13 vs 10–12 cents).
 No phrase sounded like the singer chose to push it. That is a large part of what people hear as "AI".
 
-The expressive guide designs each note:
+The guide therefore varies each note (the full list belongs to the `--by-word` guide; the sung-through one stays almost straight, `--vibrato` for more):
 - vibrato that differs per note in rate and depth, and straight notes;
 - scoops up into stressed notes;
 - glides scaled to the interval, and overshoots;

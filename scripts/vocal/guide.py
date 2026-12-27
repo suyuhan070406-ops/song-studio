@@ -1,8 +1,8 @@
 """Sung guide vocal: every written syllable on its written pitch and beat, in a plain speaking voice made to sing.
 The guide teaches the AI singer (scripts/vocal/sing.py) the words, the notes and the timing.
 
-    python scripts/vocal/guide.py <work> [--plain] [--seed 7] [--voice NAME] [--formant 1.0] [--range T0,T1]
-                                         [--out vocal/guide.wav]
+    python scripts/vocal/guide.py <work> [--by-word | --plain] [--slide 1.0] [--vibrato] [--seed 7] [--voice NAME]
+                                         [--formant 1.0] [--range T0,T1] [--out vocal/guide.wav]
 
 Reads  <work>/score/tracks.json (the lead_vocal track), score/lyrics.json (stress, line starts and ends),
        score/form.json, song.json (vocal.tts_voice)
@@ -49,6 +49,7 @@ import warnings; warnings.filterwarnings("ignore", message="pkg_resources")
 import numpy as np
 import common as C
 import vocal_lib as V
+import legato as LG
 
 SR = 48000
 FP = 5.0                                    # WORLD frame period, ms
@@ -133,6 +134,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("work")
     ap.add_argument("--plain", action="store_true", help="one template for every note (no expressive layer)")
+    ap.add_argument("--by-word", action="store_true", help="the older way: every word sung by itself, its closing consonants stretched along")
+    ap.add_argument("--vibrato", action="store_true", help="sung-through guide: a fuller vibrato late in long notes (default: almost straight)")
+    ap.add_argument("--slide", type=float, default=1.0, help="sung-through guide: length of the slides between notes (0.7 crisp, 1.4 lazy)")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--voice", help="macOS voice name (default: song.json vocal.tts_voice, else the first en_US voice)")
     ap.add_argument("--formant", type=float, default=1.0, help="<1 lowers the formants (e.g. a female TTS voice for a male part)")
@@ -179,6 +183,7 @@ def main():
     out = np.zeros(N); breaths = np.zeros(N)
     prev_hz, prev_end = None, -1.0
     report, cache, dropped = [], {}, 0
+    through = expressive and not a.by_word
     for word, wnotes in V.words_of(notes):
         if rng_range and not (rng_range[0] <= wnotes[0]["t"] < rng_range[1]):
             continue
@@ -192,6 +197,10 @@ def main():
                 sp = np.stack([np.interp(src, kk, row) for row in sp])
             cache[say] = (f0 > 0, sp, apr)
         voiced, sp, apr = cache[say]
+        if through:                                      # only note where the vowels are; the lines are sung below
+            vw = LG.vowels(voiced, sp, SR, len(wnotes))
+            for q, note in enumerate(wnotes): note.update(word=say, k_of=q, k=len(wnotes), vowels=vw)
+            continue
         cuts = syllable_cuts(voiced, len(wnotes))
         for (fa, fb), note in zip(zip(cuts[:-1], cuts[1:]), wnotes):
             i = note["i"]; p = note["midi"]
@@ -277,6 +286,23 @@ def main():
             report.append({"syl": note["syl"], "beat": note["beat"], "midi": p, "shift_ms": round(1000 * shift[i], 1),
                            "cents_error": None if err is None else round(err, 1), "kinds": kinds})
 
+    if through:
+        sung = [x for x in notes if "word" in x]; lines = []
+        for x in sung: lines.append([x]) if x["first"] or not lines else lines[-1].append(x)
+        for li, ln in enumerate(lines):
+            nxt = lines[li + 1][0]["t"] if li + 1 < len(lines) else None
+            y, t0, starts = LG.sing_line(ln, cache, rng, SR, next_t=nxt, slide=a.slide, straight=not a.vibrato)
+            k0 = max(0, int(t0 * SR)); y = y[max(0, -int(t0 * SR)):]; k1 = min(N, k0 + len(y)); out[k0:k1] += y[:k1 - k0]
+            f0m, tm = pw.dio(y, SR, f0_floor=60, f0_ceil=1100, frame_period=FP); f0m = pw.stonemask(y, f0m, tm, SR); tm = tm + k0 / SR
+            for j, x in enumerate(ln):
+                e = ln[j + 1]["t"] if j + 1 < len(ln) else x["t"] + x["d"]; w = (tm > x["t"] + .35 * (e - x["t"])) & (tm < x["t"] + .8 * (e - x["t"])) & (f0m > 0)
+                err = float(1200 * np.log2(np.median(f0m[w]) / librosa.midi_to_hz(x["midi"]))) if w.sum() >= 3 else None
+                moved = j > 0 and x["midi"] != ln[j - 1]["midi"]
+                report.append({"syl": x["syl"], "beat": x["beat"], "midi": x["midi"], "shift_ms": round(1000 * (starts[j] - x["t"]), 1),
+                               "cents_error": None if err is None else round(err, 1), "kinds": (["slide"] if moved else []) + (["scoop"] if j == 0 else [])})
+            end = k1 / SR - .06
+            if nxt and .25 < nxt - end < 6:              # an inhale before the next line
+                bd = min(.34, nxt - end - .06); br = breath(bd, rng_t); bs = int((nxt - bd - .12) * SR); breaths[bs:bs + len(br)] += br
     out = Pedalboard([HighpassFilter(110), PeakFilter(3000, 2.5, 1.0), Compressor(-22, 3, 5, 120),
                       Reverb(.2, .6, .08, .95)])(out.astype(np.float32)[None, :], SR)[0]
     out = out / (np.abs(out).max() + 1e-9) * .5
@@ -286,9 +312,9 @@ def main():
     errs = [r["cents_error"] for r in report if r["cents_error"] is not None]
     cnt = Counter(k for r in report for k in r["kinds"])
     if expressive:
-        pushes = {p: round(1000 * float(np.mean(shift[phrase == p])), 1) for p in sorted(set(phrase))}
+        pushes = {p: round(1000 * float(np.mean(shift[phrase == p])), 1) for p in sorted(set(phrase))} if not through else {}
         cnt["line_push"] = sum(v > 0 for v in pushes.values()); cnt["line_drag"] = sum(v < 0 for v in pushes.values())
-    summary = {"mode": "plain" if a.plain else "expressive", "voice": voice, "seed": a.seed, "notes": len(report),
+    summary = {"mode": "plain" if a.plain else "sung-through" if through else "expressive", "voice": voice, "seed": a.seed, "notes": len(report),
                "notes_dropped": dropped, "gestures": dict(sorted(cnt.items())),
                "max_shift_ms": round(max((abs(r["shift_ms"]) for r in report), default=0.0), 1),
                "notes_measured": len(errs),

@@ -62,6 +62,10 @@ Things that cost hours, or the whole result, when making songs end to end with a
   building on it.
 - **When three repairs in a row each help a little, look one level up.** Tone, breath and level were treated for weeks; the cause was the key
   of the vocal line.
+- **A cloned voice is only as good as its reference.** Half a minute of phone speech turned a clean sung take 10 dB darker at 1–4 kHz and
+  noisier, and every measurement of likeness called that an improvement. The person called it hoarse, "like a cow". Ask early whether it must be
+  their voice at all. If not, keep the AI singer unconverted, give it a character in the caption (thin, nasal, reedy, plain straight notes), and
+  let the person choose between three singers by ear, 45 s each in the real mix, before a whole song is built on one.
 - **Ten good fixes can add up to a bad mix.** Five reviewers each proposed sound cures; stacked, the mix was too thick at 250 Hz, words jumped out that
   two fixes had lifted twice, and the de-essing ate consonants. Apply them, then have the stack measured again as a whole, by someone whose job is to
   refute, before keeping it.

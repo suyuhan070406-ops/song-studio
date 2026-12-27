@@ -92,7 +92,7 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
    - Mix with the rig; check mud, clarity, section contrasts and the climax.
    - See `references/arrangement.md` and `references/mixing.md`. The knobs are in `references/rig.md`.
 5. **Vocal.**
-   - Make the expressive guide, then the AI sing. If takes fail in different lines, comp them (`comp.py`).
+   - Make the guide (every line sung through, no holes), then the AI sing (`--solo`). Let the person choose the singer from short samples in the mix. If takes fail in different lines, comp them (`comp.py`).
      Convert to their timbre only with consent.
    - If it sounds hoarse, mechanical or "not human": first `check/range.py`, then `run.py --solo --loose 1 --passes 3 --doubles --body`
      (`references/vocals.md`), and measure it with `check/natural.py`. Never paint rasp on afterwards.
