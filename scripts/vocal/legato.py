@@ -90,7 +90,7 @@ def sing_line(notes, spoken, rng, sr=48000, formant=1.0, breath_s=0.34, next_t=N
     from scipy.ndimage import gaussian_filter1d
     n = len(notes); push = rng.uniform(-.018, .018); T = np.array([x["t"] + push + rng.normal(0, .007) for x in notes]); T[0] = notes[0]["t"] + push
     end = notes[-1]["t"] + max(notes[-1]["d"], notes[-1]["wd"] * .94)
-    if next_t is not None and next_t - end < breath_s: end = max(T[-1] + .2, next_t - breath_s)          # the singer has to breathe somewhere
+    if next_t is not None and next_t - end < breath_s: end = max(T[-1] + min(.36, notes[-1]["wd"] - .04), next_t - breath_s)     # the singer has to breathe somewhere, but a short last word keeps its vowel
     pit = np.array([x["midi"] for x in notes], float); dur = np.array([(T[j + 1] if j + 1 < n else end) - T[j] for j in range(n)])
     top = int(np.argmax(pit + .8 * np.minimum(dur, 2))); part = []
     for j, x in enumerate(notes):                          # split every syllable: consonants before the vowel, the vowel, consonants after it

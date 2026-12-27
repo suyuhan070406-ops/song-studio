@@ -96,7 +96,7 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
      Convert to their timbre only with consent.
    - If it sounds hoarse, mechanical or "not human": first `check/range.py`, then `run.py --solo --loose 1 --passes 3 --doubles --body`
      (`references/vocals.md`), and measure it with `check/natural.py`. Never paint rasp on afterwards.
-   - Tune the note centres, add harmony from the tuned lead, then the vocal mix.
+   - Held notes ruler-straight: `drift.py`. Tune the note centres, add harmony from the tuned lead, then the vocal mix.
    - Check that the voice sits in front (`vocal_front.py`) and how many words come through
      (`references/vocals.md`, `references/mixing.md`).
 6. **Review.**

@@ -71,6 +71,19 @@ after the beat instead of 90. So look at the level inside each line first, compa
 
 `--slide 0.7` is crisper, `1.4` lazier. `--by-word` is the older guide.
 
+### After comping an unconverted singer: what to check
+
+- **Give each section's take only its own time.** Section takes start early and end late, so their windows overlap. Pasted one over the other, the
+  tail of one take cut the first word of the next section in two. Cut every candidate at the section border, 0.1 s before the next first word.
+- **A held vowel can look like an "s"** to an automatic hiss reducer when it is bright and quiet: 0.4 s of a last line went silent. Never touch an event
+  whose level at 150–900 Hz is within about 11 dB of the vowels around it.
+- **Listen for half-pitch creak** (energy halfway between the partials). Another take of the same line is nearly always clean; no repair is as good.
+- **Even out the tone from line to line** above 4 kHz (up to 6 dB) when lines come from different takes, then match the whole to the sample the
+  person chose.
+- **Held notes too straight?** `scripts/vocal/drift.py`. Straight is a style, ruler-straight reads as tuned.
+- **Doubles:** use other takes only where they sing the same words and notes. Where none does, a copy of the lead 17–24 ms later with its own drift is
+  better than a hole on one side. Set their level per line, from the untouched signal, with borders that do not overlap.
+
 ### Why the guide needs to be expressive
 
 The AI singer copies the guide's pitch movement. With a guide whose vibrato is one fixed 5.5 Hz template,
