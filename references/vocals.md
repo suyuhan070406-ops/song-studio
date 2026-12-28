@@ -39,6 +39,33 @@ So when a voice "doesn't sound human", check in this order: **range, then the su
 the mix.** Write `vocal.range` in `song.json` from what `range.py` prints. To move a finished song: lower the lead's octave numbers in
 `song.json`, run from `score` to `guide`, and sing again; chords and band stay.
 
+## An AI singer has a comfortable height too (`scripts/check/height.py`)
+
+The section above is about a voice that must be somebody's. When the AI singer's own voice is the final one, the question turns round: at
+which height does THIS singer sound clean? On one song the melody had been put an octave down for a converted voice. The AI singer kept that
+height after the conversion was dropped, and its listener said "very human now, but too hoarse, and higher please". Measured note by note:
+
+| height of the note | loudness trembling, melody an octave down | same melody at the written height |
+|---|---|---|
+| Ab2–B2 | 12.9 % | – |
+| C3–Eb3 | 8.3 % | – |
+| E3–G3 | 5.4 % | – |
+| Ab3–B3 | 4.9 % | 3.1 % |
+| C4–Eb5 | 3.6 % | 3.2–3.8 % |
+
+- **Sing one verse and one chorus at two or three heights before the whole song**, run `height.py`, and send the person 45 s of each in the real mix.
+  A few semitones barely helped the verse there; the octave did, and the person chose it.
+- **Asking in the caption for a "steady, supported, firmly voiced" tone changed nothing.** Height did, and so did freedom: in two of the
+  sections, takes sung with `--noise 0.1` trembled 4–7 %, takes with 0.15–0.2 8–13 %. Elsewhere it made no difference. Sing a rough section
+  again at 0.1 before trying anything else.
+- **An octave leaves the band alone. A few semitones do not**: every pitched stem has to move too, the drums stay. Use the streaming shifter
+  (`pedalboard.Pedalboard([PitchShift(n)])`, a constant 5 ms early at 48 kHz: pad 240 samples in front). The offline
+  `pedalboard.time_stretch(..., pitch_shift_in_semitones=n)` wandered by up to 0.13 s along a song, which smears the attacks against the drums.
+- **A higher singer is brighter and feels louder.** Take back the presence and shelf boosts made for the low voice, add a little at 450 Hz, and pull the
+  verses back until the first chorus opens as far as before.
+- **The old low harmony may now be the right one.** A harmony sung for the low lead lay a sixth under the high one: clean, and out of its way. Keep it
+  quiet: at -12 dB it cost one line its words in a loud chorus, at -15 dB it did not. Listen to, or transcribe, each line with and without it.
+
 ## The chain
 
 ```
@@ -153,6 +180,7 @@ What people hear as a machine measured as six things, and each has its tool:
 | one unlucky conversion of a line | `convert_voice.py --passes 3` or more | one hard passage: 53% of the words heard in one pass, 89% in another |
 | hollow, pipe-like low and middle notes, some sounding an octave high | `body.py` | notes with their odd partials 14 dB or more under the even ones: 20% of one register before, none after; 12 hollow notes on a second song, none after |
 | a low voice pushed up an octave and more | `check/range.py`, then move the melody | see the first section: nothing else on this list comes close |
+| an AI singer kept at the very bottom of its range: hoarse, rumbling | `check/height.py`, then sing higher | trembling of the lowest notes 12.9 -> 3.1 % |
 | one bare voice in a big chorus | `mix_vocal.py --doubles` | two other takes, 9–11 dB under the lead |
 | every chorus note equally loud | gentler compression in loud sections (`references/mixing.md`) | level spread between the notes of a chorus line 0.5 -> 2.4 dB |
 

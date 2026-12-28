@@ -57,6 +57,7 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 | 7 | guide vocal | `scripts/vocal/guide.py` | `vocal/guide.wav` |
 | 7b | range: is the melody where this person's voice lives? (before anything is sung) | `scripts/check/range.py` | `reports/range.json` |
 | 8 | AI vocal (`--solo`: sung alone, clearer words, nothing to separate) | `scripts/vocal/sing.py` | `vocal/lead.wav`, `vocal/pick.json` |
+| 8a | height: where does the AI singer sound clean? (after a verse and a chorus are sung, before the rest) | `scripts/check/height.py` | `reports/height_*.json` |
 | 8b | comp (optional): the best take of every line | `scripts/vocal/comp.py` | `vocal/lead_comp.wav`, `vocal/comp.json` (edit by hand) |
 | 9 | own timbre (optional): whole phrases, pitch checked first; `--loose 1 --passes 3` for a vocal that isn't mechanical | `scripts/vocal/prepare_reference.py`, `scripts/vocal/convert_voice.py` (runs `pitch_plan.py`, `vc_engine.py`) | `vocal/lead_user.wav`, `reports/pitch_plan_*.md`, `vocal/voice_passes.json` (edit by hand) |
 | 9a | consonants (after a conversion): the take's own s, t, k, f back, a converter swallows them | `scripts/vocal/consonants.py` | `vocal/lead_user_cons.wav` |
@@ -94,7 +95,7 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 5. **Vocal.**
    - Make the guide (every line sung through, no holes), then the AI sing (`--solo`). Let the person choose the singer from short samples in the mix. If takes fail in different lines, comp them (`comp.py`).
      Convert to their timbre only with consent.
-   - If it sounds hoarse, mechanical or "not human": first `check/range.py`, then `run.py --solo --loose 1 --passes 3 --doubles --body`
+   - If it sounds hoarse, mechanical or "not human": first `check/range.py` (their timbre) or `check/height.py` (the AI singer's own voice), then `run.py --solo --loose 1 --passes 3 --doubles --body`
      (`references/vocals.md`), and measure it with `check/natural.py`. Never paint rasp on afterwards.
    - Held notes ruler-straight: `drift.py`. Tune the note centres, add harmony from the tuned lead, then the vocal mix.
    - Check that the voice sits in front (`vocal_front.py`) and how many words come through

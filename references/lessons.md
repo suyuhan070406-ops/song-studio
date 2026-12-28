@@ -62,6 +62,11 @@ Things that cost hours, or the whole result, when making songs end to end with a
   building on it.
 - **When three repairs in a row each help a little, look one level up.** Tone, breath and level were treated for weeks; the cause was the key
   of the vocal line.
+- **When a constraint goes, look at everything it decided.** A melody was lowered an octave so that one person's voice could sing it. Later that voice
+  was dropped, but the melody stayed low, and the new singer sounded hoarse there for a whole version. Keep a list of what each decision was for.
+- **Test a measure on something whose answer you know.** Before trusting "the low voice is hoarser", a perfectly clean synthetic voice sang the same
+  notes at both heights. It read 0.3 % and 0 %, so the 13 % was the singer. A measure that calls a clean tone hoarse only at one height would have
+  sold a wrong cure.
 - **A cloned voice is only as good as its reference.** Half a minute of phone speech turned a clean sung take 10 dB darker at 1–4 kHz and
   noisier, and every measurement of likeness called that an improvement. The person called it hoarse, "like a cow". Ask early whether it must be
   their voice at all. If not, keep the AI singer unconverted, give it a character in the caption (thin, nasal, reedy, plain straight notes), and
