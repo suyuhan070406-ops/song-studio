@@ -9,6 +9,9 @@ Writes reports/slips_<label>.json; prints one row per lyric line that has someth
 
   stray   voice with a pitch, 0.08 s or longer, after the last written note of a line and before the next line begins. Mute it (before the
           reverb), fade the held note over 0.08 s, and keep the breath in front of the next line.
+  slide   the last word of a line leaves its written note by more than 1.5 semitones for 0.07 s or longer while it still sounds: it slid to a
+          note nobody wrote. Fade the word out before the slide.
+  click   a burst above 6 kHz that is over within 2 ms, with near silence on both sides (a t or a k lasts longer). Mute those milliseconds.
   twice   the same word heard twice in a row where it is written once. A recogniser can repeat itself: listen. The repair is the same words
           and notes from another chorus, or from another take.
   growl   share of the voiced frames where partials at half the pitch (0.5, 1.5, 2.5 times) come within 20 dB of the real ones: the voice has
@@ -28,8 +31,20 @@ import vocal_lib as V
 SR = 16000
 
 
-def one_line(job: tuple) -> tuple[float, list, list]:
-    """(growl share, spans of growl, stray syllables) of one lyric line; y starts at song second t0, the next line begins at nx"""
+def clicks(x: np.ndarray, sr: int) -> list[tuple[float, int]]:
+    """(second, dB) of isolated bursts above 6 kHz: 12 times what lies 13 ms before or after, and over -22 dB"""
+    from scipy.ndimage import uniform_filter1d
+    from scipy.signal import butter, sosfiltfilt
+    h = np.abs(sosfiltfilt(butter(4, 6000, "highpass", fs=sr, output="sos"), x)); e = np.sqrt(uniform_filter1d(h ** 2, int(.02 * sr)).clip(0)); d = int(.013 * sr); out: list = []
+    for i in np.flatnonzero((h > 12 * np.maximum(np.minimum(np.roll(e, d), np.roll(e, -d)), 1e-5)) & (h > .08)):
+        if not out or i - out[-1][0] > .02 * sr: out.append([i, h[i]])
+        elif h[i] > out[-1][1]: out[-1] = [i, h[i]]
+    near = lambda i, ms: float((h[max(0, i - int(ms * sr / 1000)):i + int(ms * sr / 1000)] ** 2).sum())
+    return [(round(i / sr, 3), round(20 * np.log10(v))) for i, v in out if near(i, 1) > .8 * near(i, 10)]      # a t or k spreads over 10 ms and more
+
+
+def one_line(job: tuple) -> tuple[float, list, list, list]:
+    """(growl share, spans of growl, stray syllables, slides off the last note) of one lyric line; y starts at song second t0, the next line begins at nx"""
     import pyworld as pw
     y, t0, notes, nx, ref = job; W = 1024; win = np.hanning(W); hz = SR / 8192; rms = lambda z: float(np.sqrt(np.mean(z ** 2) + 1e-14))
     bad, n = [], 0
@@ -43,13 +58,16 @@ def one_line(job: tuple) -> tuple[float, list, list]:
     for t in bad:
         if spans and t - spans[-1][1] < .06: spans[-1][1] = t
         else: spans.append([t, t])
-    end = notes[-1]["t"] + max(notes[-1]["d"], notes[-1]["wd"]); a = end - .45; i0 = max(0, int((a - t0) * SR)); r = np.array([rms(y[c:c + 320]) for c in range(i0, len(y) - 320, 160)]) / ref; stray = []
+    end = notes[-1]["t"] + max(notes[-1]["d"], notes[-1]["wd"]); a = end - .45; i0 = max(0, int((a - t0) * SR)); r = np.array([rms(y[c:c + 320]) for c in range(i0, len(y) - 320, 160)]) / ref; stray, slide = [], []
     if len(r) > 5:
         f, _ = pw.harvest(np.ascontiguousarray(y[i0:]), SR, f0_floor=70, f0_ceil=1000, frame_period=10.0); on = r > .12; ed = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
         for u, v in list(zip(ed[::2], ed[1::2]))[1 if on[0] else 0:]:      # the first stretch is the held note itself
             s0, s1 = a + u / 100, a + v / 100
             if v - u >= 8 and s0 < nx - .12 and (f[u:v] > 0).mean() > .5: stray.append((round(s0, 2), round(min(s1, nx), 2), round(20 * np.log10(r[u:v].max()))))
-    return len(bad) / max(1, n), [(round(a, 2), round(b, 2)) for a, b in spans if b - a > .05], stray
+        m = min(len(f), len(r)); off = 12 * np.log2(np.maximum(f[:m], 1) / 440) + 69 - notes[-1]["midi"]; q = on[:m] & (f[:m] > 0) & (np.abs(off) > 1.5); q[:max(0, int((notes[-1]["t"] + .1 - a) * 100))] = False
+        ed = np.flatnonzero(np.diff(np.r_[0, q.astype(int), 0])); known = [(s[0] - .02, s[1] + .02) for s in stray]
+        slide = [(round(a + u / 100, 2), round(a + v / 100, 2), round(float(np.median(off[u:v])), 1)) for u, v in zip(ed[::2], ed[1::2]) if v - u >= 7 and a + u / 100 < nx - .15 and not any(k0 <= a + u / 100 <= k1 for k0, k1 in known)]
+    return len(bad) / max(1, n), [(round(a, 2), round(b, 2)) for a, b in spans if b - a > .05], stray, slide
 
 
 def twice(y: np.ndarray, want: list[str]) -> list[str]:
@@ -78,12 +96,14 @@ def main():
         for k, (ln, j) in enumerate(zip(L, jobs), 1):
             text = [w for w, _ in V.words_of(ln)]; row = dict(line=k, text=" ".join(text), start=round(ln[0]["t"], 2))
             if j is None: rows.append(dict(row, silent=True)); continue
-            g, spans, stray = next(it); tw = [] if a.no_words else twice(j[0], [V.clean_word(w) for w in text]); rows.append(dict(row, growl=round(100 * g, 1), growl_at=spans, stray=stray, twice=tw)); note = []
+            g, spans, stray, slide = next(it); tw = [] if a.no_words else twice(j[0], [V.clean_word(w) for w in text]); rows.append(dict(row, growl=round(100 * g, 1), growl_at=spans, stray=stray, slide=slide, twice=tw)); note = []
             if stray: note.append("STRAY " + ", ".join(f"{u:.2f}-{v:.2f} s ({d:+d} dB)" for u, v, d in stray))
+            if slide: note.append("SLIDE " + ", ".join(f"{u:.2f}-{v:.2f} s ({d:+.1f} st)" for u, v, d in slide))
             if tw: note.append("TWICE " + ", ".join(tw))
             if g >= .10 or any(v - u >= .2 for u, v in spans): note.append(f"GROWL {100 * g:.0f}% at " + ", ".join(f"{u:.1f}-{v:.1f}" for u, v in sorted(spans, key=lambda q: q[0] - q[1])[:4]))
             if note: print(f"  {k:3d} {row['start']:7.1f} s  {row['text'][:34]:34s}  " + "; ".join(note))
-        s = [r for r in rows if "growl" in r]; print(f"  {len(s)} lines sung; growl, middle of the lines: {np.median([r['growl'] for r in s]) if s else 0:.1f}%; with something to look at: {sum(bool(r['stray'] or r['twice'] or r['growl'] >= 10 or any(v - u >= .2 for u, v in r['growl_at'])) for r in s)}"); R[str(f)] = rows
+        s = [r for r in rows if "growl" in r]; print(f"  {len(s)} lines sung; growl, middle of the lines: {np.median([r['growl'] for r in s]) if s else 0:.1f}%; with something to look at: {sum(bool(r['stray'] or r['slide'] or r['twice'] or r['growl'] >= 10 or any(v - u >= .2 for u, v in r['growl_at'])) for r in s)}")
+        w48, r48 = C.read_audio(f); ck = clicks(w48.mean(1).astype(np.float64), r48); print("  clicks: " + (", ".join(f"{t:.3f} s ({d} dB)" for t, d in ck) or "none")); R[str(f)] = dict(lines=rows, clicks=ck)
     p = C.sub(work, "reports") / f"slips_{a.label or F[0].stem}.json"; C.write_json(p, R); print("\nwrote", p)
 
 

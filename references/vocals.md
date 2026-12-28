@@ -172,16 +172,18 @@ clearly. Sing with 4 or more seeds, then comp:
 ## What the scores cannot see (`scripts/check/slips.py`)
 
 A comp with every word heard and 97 % of its notes right went to three reviewers. They found five things that stop a listener, and
-none of the scores had moved:
+none of the scores had moved. After the repairs three fresh reviewers found two more. All of them:
 
 | slip | where it hid | repair |
 |---|---|---|
 | half a syllable sung after the last word of a line, on another note (twice) | after the line, where nothing is scored | fade the held note, mute to the next breath, **before** the reverb |
 | a word sung twice ("keep, keep"), the next one squeezed | the word score only asks whether the written words are there | the same words and notes from another chorus (here one exact copy, whole bars away, level matched line to line), or another take |
 | a crack down an octave at the start of a long word, 0.2 s | too short to move the note's median | as above |
+| a held last word that slides off to another note | on the pitch scores the note itself is right | fade it out before the slide |
+| a click of one millisecond in a gap between two lines | nothing measures gaps | mute 10 ms |
 | a growl through one quiet line: the voice splits at half its pitch | the trembling measures look at 20–90 Hz and miss it | another take of the line |
 
-Run `slips.py` on every song-aligned take before choosing, not only on the finished lead: among eight takes of a line one was usually free of all four.
+Run `slips.py` on every song-aligned take before choosing, not only on the finished lead: among eight takes of a line one was usually free of all of it.
 Lines with the same words and notes in two choruses are spare parts for each other.
 
 **Better than the best patchwork is a whole section from one take.** A comp of the best lines from four takes needed nine repairs and kept its seams.
