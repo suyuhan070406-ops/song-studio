@@ -59,6 +59,7 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 | 8 | AI vocal (`--solo`: sung alone, clearer words, nothing to separate) | `scripts/vocal/sing.py` | `vocal/lead.wav`, `vocal/pick.json` |
 | 8a | height: where does the AI singer sound clean? (after a verse and a chorus are sung, before the rest) | `scripts/check/height.py` | `reports/height_*.json` |
 | 8b | comp (optional): the best take of every line | `scripts/vocal/comp.py` | `vocal/lead_comp.wav`, `vocal/comp.json` (edit by hand) |
+| 8c | slips: syllables nobody wrote, words sung twice, growl | `scripts/check/slips.py` | `reports/slips_*.json` |
 | 9 | own timbre (optional): whole phrases, pitch checked first; `--loose 1 --passes 3` for a vocal that isn't mechanical | `scripts/vocal/prepare_reference.py`, `scripts/vocal/convert_voice.py` (runs `pitch_plan.py`, `vc_engine.py`) | `vocal/lead_user.wav`, `reports/pitch_plan_*.md`, `vocal/voice_passes.json` (edit by hand) |
 | 9a | consonants (after a conversion): the take's own s, t, k, f back, a converter swallows them | `scripts/vocal/consonants.py` | `vocal/lead_user_cons.wav` |
 | 9b | body (after a conversion, optional): weak fundamentals and the hollow hump repaired | `scripts/vocal/body.py` | `vocal/lead_body.wav`, `reports/body_*.json` |

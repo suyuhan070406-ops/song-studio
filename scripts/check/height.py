@@ -79,9 +79,8 @@ def one_line(job: tuple) -> list[dict]:
 
 
 def table(path: Path, notes: list[dict], shift: int) -> tuple[list[dict], dict]:
-    x = V.load_mono(path, SR).astype(np.float64); x /= np.abs(x).max(initial=0) + 1e-9; lines: dict = {}; jobs = []
-    for e in notes: lines.setdefault(e["line"], []).append(e)
-    for ln in lines.values():      # line by line: the pitch tracker is steadiest on short pieces, and the lines share the processor
+    x = V.load_mono(path, SR).astype(np.float64); x /= np.abs(x).max(initial=0) + 1e-9; jobs = []
+    for ln in V.lines_of(notes):      # line by line: the pitch tracker is steadiest on short pieces, and the lines share the processor
         t0 = max(0, ln[0]["t"] - .2); y = np.ascontiguousarray(x[int(t0 * SR):int((ln[-1]["t"] + ln[-1]["d"] + .2) * SR)])
         if len(y) >= SR // 2 and np.abs(y).max() > 1e-3: jobs.append((y, t0, [e for e in ln if e["d"] >= .3], shift))
     with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as ex: rows = [r for q in ex.map(one_line, jobs) for r in q]

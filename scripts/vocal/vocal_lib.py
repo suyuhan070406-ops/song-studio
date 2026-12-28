@@ -87,6 +87,15 @@ def lead_notes(work: Path, role: str = "lead_vocal") -> list[dict]:
     return out
 
 
+def lines_of(notes: list[dict]) -> list[list[dict]]:
+    """the notes of lead_notes() as lyric lines (without lyrics.json: phrases between gaps of 0.4 s)"""
+    out: list = []
+    for n in notes:
+        if n["first"] or not out: out.append([])
+        out[-1].append(n)
+    return out
+
+
 def words_of(notes: list[dict]) -> list[tuple[str, list[dict]]]:
     """group syllables into words: a syllable ending in "-" continues on the next note.
     [("morning", [note, note]), ...]; the word is clean_word() of the joined syllables."""

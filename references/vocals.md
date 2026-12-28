@@ -169,6 +169,25 @@ clearly. Sing with 4 or more seeds, then comp:
   lines printed, which measure the finished file.
 - The result is `vocal/lead_comp.wav`. Convert or tune that file (`--source` / `--lead`), or use `run.py --comp`.
 
+## What the scores cannot see (`scripts/check/slips.py`)
+
+A comp with every word heard and 97 % of its notes right went to three reviewers. They found five things that stop a listener, and
+none of the scores had moved:
+
+| slip | where it hid | repair |
+|---|---|---|
+| half a syllable sung after the last word of a line, on another note (twice) | after the line, where nothing is scored | fade the held note, mute to the next breath, **before** the reverb |
+| a word sung twice ("keep, keep"), the next one squeezed | the word score only asks whether the written words are there | the same words and notes from another chorus (here one exact copy, whole bars away, level matched line to line), or another take |
+| a crack down an octave at the start of a long word, 0.2 s | too short to move the note's median | as above |
+| a growl through one quiet line: the voice splits at half its pitch | the trembling measures look at 20–90 Hz and miss it | another take of the line |
+
+Run `slips.py` on every song-aligned take before choosing, not only on the finished lead: among eight takes of a line one was usually free of all four.
+Lines with the same words and notes in two choruses are spare parts for each other.
+
+**Better than the best patchwork is a whole section from one take.** A comp of the best lines from four takes needed nine repairs and kept its seams.
+Three to four more seeds per section, two minutes each, brought a chorus with every word and every note right in one piece, and a second one that was nearly so;
+two single words were replaced in a whole verse. One person singing a section through also sounds more like one person. Sing more before you cut more.
+
 ## When the vocal sounds mechanical
 
 "Make it natural, I don't need every word" is a clear order of priorities: hearing a person comes first, words second.

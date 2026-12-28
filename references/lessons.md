@@ -64,6 +64,8 @@ Things that cost hours, or the whole result, when making songs end to end with a
   of the vocal line.
 - **When a constraint goes, look at everything it decided.** A melody was lowered an octave so that one person's voice could sing it. Later that voice
   was dropped, but the melody stayed low, and the new singer sounded hoarse there for a whole version. Keep a list of what each decision was for.
+- **A score only sees what it was asked.** "All words heard, all notes right" cannot notice what was sung IN ADDITION. For every score, ask what fault
+  would leave it unmoved, and look for that one separately: extra syllables, repeated words, half-pitch growl.
 - **Test a measure on something whose answer you know.** Before trusting "the low voice is hoarser", a perfectly clean synthetic voice sang the same
   notes at both heights. It read 0.3 % and 0 %, so the 13 % was the singer. A measure that calls a clean tone hoarse only at one height would have
   sold a wrong cure.

@@ -110,6 +110,7 @@ python scripts/vocal/guide.py $W                        # sung guide (TTS words 
 python scripts/check/range.py $W                          # with their recording: is the melody in their range? Fix that first
 python scripts/vocal/sing.py $W --solo --noise 0.1 --seeds 3   # the AI sings it alone; best take per chunk, then comp.py per line
 python scripts/check/height.py $W vocal/lead.wav            # the AI singer's own voice: is this height clean? Compare another height before singing it all
+python scripts/check/slips.py $W                          # extra syllables, words sung twice, growl: what the scores cannot see
 python scripts/vocal/prepare_reference.py $W            # ONLY with the person's own recording + consent in song.json
 python scripts/vocal/convert_voice.py $W                #   (stop the ACE server first: scripts/band/ace_server.py --stop)
 python scripts/vocal/consonants.py $W                    # the take's own s, t, k back into the converted voice -> lead_user_cons.wav
