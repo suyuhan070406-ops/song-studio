@@ -177,6 +177,9 @@ chest) and a caption that asks for "a relaxed, open throat, round open vowels, f
 age. The singer follows the guide: resonances came out 9–11 % lower on the same notes. Too open turns dark and hollow, so let the person choose from two
 sizes in the real mix. Then bring the harmony and doubles along: an old harmony with the old small mouth behind the new lead sounds like a second person.
 
+**A word attacked twice on a long note** ("just-just", "keep, keep"): nine takes at `--noise 0.1` all did it on one word, and every splice of them sounded
+odd. A take at 0.25 held it on the beat, and that verse was the best one altogether. When all takes share a fault, change the setting, not the seed.
+
 **Repairs that need no new take**
 - *A stuttered or doubled syllable*: copy the same syllable from another chorus, whole bars away, and slide it by up to 3 ms so that the waves match at the
   joins. Correlation 0.93 aligned, -0.24 unaligned: the same edit, once inaudible and once a bump.
