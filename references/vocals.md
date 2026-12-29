@@ -169,6 +169,21 @@ clearly. Sing with 4 or more seeds, then comp:
   lines printed, which measure the finished file.
 - The result is `vocal/lead_comp.wav`. Convert or tune that file (`--source` / `--lead`), or use `run.py --comp`.
 
+### "He sounds as if he were squeezing his throat"
+
+The words of the caption are obeyed. "Light, high, youthful, slightly nasal" on a guide with a mouth made 16 % smaller gave exactly that, and at a
+high pitch it reads as a pinched voice. What opened it, at the same height: the guide's mouth at its natural size (`legato.py --formant 1.0`; 0.96 for more
+chest) and a caption that asks for "a relaxed, open throat, round open vowels, full chest resonance, easy and unforced", with nothing about nose, lightness or
+age. The singer follows the guide: resonances came out 9–11 % lower on the same notes. Too open turns dark and hollow, so let the person choose from two
+sizes in the real mix. Then bring the harmony and doubles along: an old harmony with the old small mouth behind the new lead sounds like a second person.
+
+**Repairs that need no new take**
+- *A stuttered or doubled syllable*: copy the same syllable from another chorus, whole bars away, and slide it by up to 3 ms so that the waves match at the
+  joins. Correlation 0.93 aligned, -0.24 unaligned: the same edit, once inaudible and once a bump.
+- *Growl*: hold back the partials at 0.5, 1.5, 2.5 times the pitch, following it, only where they come within 26 dB of the real ones. Growl fell from
+  5–12 % to under 3 % of the frames in all lines but one.
+- *A line that is heard as an ugly other word*: try each take's version **inside the band**. Alone, most of eight were clear, in the mix two.
+
 ## What the scores cannot see (`scripts/check/slips.py`)
 
 A comp with every word heard and 97 % of its notes right went to three reviewers. They found five things that stop a listener, and

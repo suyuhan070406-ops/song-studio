@@ -67,7 +67,7 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 | 11 | harmony (optional) | `scripts/vocal/harmony.py` | `vocal/harmony.wav` |
 | 11b | delivery (rarely useful; grit is off, listeners heard it as hoarse) | `scripts/vocal/delivery.py` | `vocal/lead_styled.wav` |
 | 12 | vocal mix + master (voice in front: rig `vocal.front`; `--doubles` in the choruses, echo `throws`) | `scripts/mix/mix_vocal.py` | `mix/vocal/` |
-| 13 | checks | `scripts/check/{chords,mud,clarity,vocal_front,natural,intelligibility,compare}.py` | `reports/` |
+| 13 | checks | `scripts/check/{chords,mud,clarity,vocal_front,part_audible,cymbals,natural,intelligibility,compare}.py` | `reports/` |
 | 14 | deliver | `scripts/release/package.py` (+ `dawproject.py`) | `release/<Title> <version>/` |
 
 - `python scripts/run.py <work> --from <stage> --to <stage>` runs a range of stages in order, under

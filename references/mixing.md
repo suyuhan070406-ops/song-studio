@@ -72,6 +72,30 @@ energy below 6.6 kHz, and 8–12 kHz 16 dB under 1–2 kHz. The master EQ then l
 - **Fixes stack.** A repaired stem, a sampled layer and a fader ride were each right alone and too much together.
   Measure 130–250 Hz again with everything in.
 
+### "Why can I not hear the guitars any more?" (`scripts/check/part_audible.py`)
+
+Nobody had touched the guitars. The singer had changed: an octave higher, 1.5 dB louder, with all of the energy at 300–900 Hz, where the wall lives.
+Three helpers made it worse: a rider that lifted the voice over the band whenever the band got loud, a duck of 3 dB and a cut of 3 dB in the
+middle while it sang. And on one speaker the two sides of the wall cancelled another 4 dB. So after every change of the voice, measure the parts
+it shares its range with:
+
+| voice over the wall, chorus | missed by the listener | after |
+|---|---|---|
+| headphones | 7.5 LU | 3.4 LU |
+| one speaker (left + right added) | 11 LU | 6 LU |
+| ear bands covered by the voice | 23–26 % | 17–19 % |
+
+What brought it back, in this order: limit the rider (at most +1.5 dB, not +5), halve the ducking, 3–4 dB more wall, less of it
+at the sides and more in the middle, the cuts made for the OLD voice taken out and one small one made for the new (-3 dB around 600 Hz), the voice 1 dB down.
+Then check three things: each chorus still bigger than the last, the climax still the peak (raise its wall too, or it shrinks by comparison), a
+melody on top of the wall still on top.
+
+### Cymbals (`scripts/check/cymbals.py`)
+
+An AI band's cymbals can ring at a handful of fixed frequencies in every hit. Loud guitars hide it. In a sparse solo the same crash is "abnormally
+sharp". `--fix` takes the whistles down, `--calm` gives single hits a natural decay. Look at the quiet sections first: four crashes of a solo had been as
+loud as those of the final chorus.
+
 ### Making room for a much bigger guitar wall
 
 Turning the guitars up does not make a chorus louder: the master holds one loudness for the song, so the verses go

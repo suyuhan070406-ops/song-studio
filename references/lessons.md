@@ -64,6 +64,9 @@ Things that cost hours, or the whole result, when making songs end to end with a
   of the vocal line.
 - **When a constraint goes, look at everything it decided.** A melody was lowered an octave so that one person's voice could sing it. Later that voice
   was dropped, but the melody stayed low, and the new singer sounded hoarse there for a whole version. Keep a list of what each decision was for.
+- **When something disappears, look at what changed beside it.** "I cannot hear the guitars" had nothing to do with the guitars. The new voice hid them.
+- **Two versions that measure exactly the same are the same file.** A whole round of checks once ran on a mix that still held the old voice. Equal decimals gave it away: compare
+  one number that must differ before reading the others.
 - **A score only sees what it was asked.** "All words heard, all notes right" cannot notice what was sung IN ADDITION. For every score, ask what fault
   would leave it unmoved, and look for that one separately: extra syllables, repeated words, half-pitch growl.
 - **Test a measure on something whose answer you know.** Before trusting "the low voice is hoarser", a perfectly clean synthetic voice sang the same
