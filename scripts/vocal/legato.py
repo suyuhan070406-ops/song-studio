@@ -83,14 +83,18 @@ def consonants(voiced, sp, sr, a: int, b: int, word_end: bool, before: str) -> l
     return [(k, x, y, min(y - x, ms(CAP_MS[k]))) for k, x, y in runs]
 
 
-def sing_line(notes, spoken, rng, sr=48000, formant=1.0, breath_s=0.34, next_t=None, slide=1.0, straight=True):
+def sing_line(notes, spoken, rng, sr=48000, formant=1.0, breath_s=0.34, next_t=None, slide=1.0, straight=True, open_=0.5):
     """one lyric line as one unbroken piece. notes: dicts with t, d, wd, midi, word, k_of (which syllable), k (syllables in the word), stressed.
-    spoken: {word: (voiced, sp, ap)}. Returns (samples, start time in s, [vowel start per note])"""
+    spoken: {word: (voiced, sp, ap)}. open_: the manner of the line, 0 = close, almost talking (a verse), 1 = open, sung out (a chorus):
+    a close line is softer above 1 kHz, lies a little behind the beat, lets notes die away and line ends fall, without vibrato; an open one is
+    held to the end, swells, opens the mouth and blooms into a vibrato late in long notes. Returns (samples, start time in s, [vowel start per note])"""
     import pyworld as pw
     from scipy.ndimage import gaussian_filter1d
-    n = len(notes); push = rng.uniform(-.018, .018); T = np.array([x["t"] + push + rng.normal(0, .007) for x in notes]); T[0] = notes[0]["t"] + push
+    n = len(notes); z = float(np.clip(open_, 0, 1)); push = rng.uniform(-.008, .008) + .022 * (1 - z) ** 2; T = np.array([x["t"] + push + rng.normal(0, .007 + .006 * (1 - z)) for x in notes]); T[0] = notes[0]["t"] + push
     end = notes[-1]["t"] + max(notes[-1]["d"], notes[-1]["wd"] * .94)
+    breath_s *= 1 - .4 * z                                 # sung out: hold on, then a quick breath
     if next_t is not None and next_t - end < breath_s: end = max(T[-1] + min(.36, notes[-1]["wd"] - .04), next_t - breath_s)     # the singer has to breathe somewhere, but a short last word keeps its vowel
+    end = T[-1] + max(min(.3, end - T[-1]), (end - T[-1]) * (1 - .16 * (1 - z)))                    # a close line lets go early
     pit = np.array([x["midi"] for x in notes], float); dur = np.array([(T[j + 1] if j + 1 < n else end) - T[j] for j in range(n)])
     top = int(np.argmax(pit + .8 * np.minimum(dur, 2))); part = []
     for j, x in enumerate(notes):                          # split every syllable: consonants before the vowel, the vowel, consonants after it
@@ -112,7 +116,7 @@ def sing_line(notes, spoken, rng, sr=48000, formant=1.0, breath_s=0.34, next_t=N
         if stop - st - size(y["co"]) < ms(95) and y["co"]:                                 # a crowded short note: the consonants give way, not the vowel
             g = max(.5, 1 - (ms(95) - (stop - st - size(y["co"]))) / size(y["co"])); y["co"] = [(*c[:3], max(2, int(c[3] * g))) for c in y["co"]]
         vl = max(ms(60), stop - st - size(y["co"])); d = abs(j - top) / max(1, n - 1)
-        db = -3.2 * d + .12 * (pit[j] - np.median(pit)) - (1.6 if j == n - 1 else 0) + (.8 if dur[j] > 1 else 0) - (1.8 if dur[j] < .45 and not x["stressed"] and j != top else 0)
+        db = -3.2 * d * (1.1 - .5 * z) + .12 * (pit[j] - np.median(pit)) - ((2.4 - 1.6 * z) if j == n - 1 else 0) + (.8 if dur[j] > 1 else 0) - ((2.6 - 1.6 * z) if dur[j] < .6 and not x["stressed"] and j != top else 0)
         want = 10 ** (db / 20); pw_ = np.sqrt(np.sort(sp[a:b].sum(1))[-max(3, (b - a) // 2):].mean()); g0 = want / (pw_ + 1e-12)
         def take(pos):
             i = np.clip(np.floor(pos).astype(int), 0, len(sp) - 1); r = (pos - i)[:, None]; k = np.minimum(i + 1, len(sp) - 1)
@@ -120,7 +124,7 @@ def sing_line(notes, spoken, rng, sr=48000, formant=1.0, breath_s=0.34, next_t=N
         s, p, _ = take(a + hold(b - a, vl)); lv = np.sqrt(s.sum(1)); s *= (np.clip(want / np.maximum(lv, want * .05), .5, 4) ** 1.6)[:, None]
         if vl > ms(300):                                   # a held vowel is never frozen
             w = gaussian_filter1d(rng.normal(0, 1, (vl, 7)), ms(110), axis=0); w /= w.std() + 1e-9; grid = np.linspace(0, 1, nb); pts = np.array([0, .02, .045, .08, .12, .17, .3]); u = np.linspace(0, 1, vl)
-            s *= 10 ** (.11 * np.stack([np.interp(grid, pts, q) for q in w])) * (10 ** ((3 * np.sin(np.pi * u ** .7) - 1.6 - 1.4 * u) / 20))[:, None] ** 2
+            s *= 10 ** (.11 * np.stack([np.interp(grid, pts, q) for q in w])) * (10 ** ((z * (.8 - 1.2 * np.clip(u / .25, 0, 1) + 2.4 * np.clip((u - .35) / .4, 0, 1) - 1.5 * np.clip((u - .88) / .12, 0, 1)) + (1 - z) * (1.2 - 5 * u ** 1.2)) / 20))[:, None] ** 2
         put(st, s, p, np.ones(vl, bool)); starts.append(st)
         for side, at in (("co", st + vl), ("on", st - size(y["on"]))):
             for kind, i, k, m in y[side]:
@@ -135,20 +139,31 @@ def sing_line(notes, spoken, rng, sr=48000, formant=1.0, breath_s=0.34, next_t=N
     for c in joint:                                        # voiced neighbours melt into each other over 30 ms
         if 9 <= c < nf - 9 and VO[c - 3:c + 3].all(): sm[c - 3:c + 3] = gaussian_filter1d(lg[c - 9:c + 9], 1.8, axis=0)[6:12]
     u = np.clip((np.arange(nf) - (fr(end) - ms(110))) / ms(130), 0, 1); SP = np.exp(sm) * (np.cos(np.pi / 2 * u) ** 2)[:, None] + 1e-14
-    # the pitch: one line. Each change is a slide of 0.13-0.25 s whose middle lies on the beat, so the new note is reached about 50-90 ms after it
-    t = (np.arange(nf) + f0) * FP / 1000; c = np.full(nf, pit[0] * 100.)
+    # the pitch: one line. People change the note inside the consonant, so the vowel starts on its pitch; a change of 1-2 semitones that takes 150 ms or
+    # more is heard as a slide, and the same slide on every note is the plainest sign of a machine. So: quick, never twice alike, and one chosen word per open line slides.
+    t = (np.arange(nf) + f0) * FP / 1000; c = np.full(nf, pit[0] * 100.); ups = [j for j in range(1, n) if pit[j] - pit[j - 1] >= 2 and dur[j] > .7 and notes[j]["stressed"]]
+    chosen = max(ups, key=lambda j: pit[j] + dur[j]) if ups and rng.random() < .25 + .7 * z else -1
     for j in range(1, n):
-        iv = pit[j] - pit[j - 1]; big = abs(iv) >= 5 and dur[j] > .6; g = (.13 + .012 * abs(iv) + (.07 if big else 0)) * rng.uniform(.85, 1.2) * slide; ce = T[j] + .015 - (.02 if big else 0)
-        c += iv * 100 * (.5 - .5 * np.cos(np.pi * np.clip((t - ce) / g + .5, 0, 1))); e = ce + g / 2
-        if abs(iv) >= 3 and dur[j] > .3: c += np.sign(iv) * min(32, 7 * abs(iv)) * np.clip((t - e + .03) / .05, 0, 1) * np.exp(-np.clip(t - e, 0, None) / .075)      # a little past the note, then back
-    c -= rng.uniform(90, 170) * (1 - np.clip((t - T[0] + .02) / rng.uniform(.10, .15), 0, 1)) ** 2                                                                 # a scoop into the line
+        iv = pit[j] - pit[j - 1]; gap = size(part[j]["on"]) + size(part[j - 1]["co"])
+        if j == chosen:                                    # most of the way in the consonant, the rest as an audible slide into the vowel
+            dp = min(rng.uniform(1.0, 1.7) + .9 * z, .8 * abs(iv)); g = rng.uniform(.11, .17) * slide; k = np.clip((t - T[j] + .035) / (g + .035), 0, 1) ** .9
+            c += (iv - dp) * 100 * (.5 - .5 * np.cos(np.pi * np.clip((t - T[j] + .09) / .09, 0, 1))) + dp * 100 * (.5 - .5 * np.cos(np.pi * k)); continue
+        if gap > ms(30): g = (.09 + .006 * abs(iv)) * rng.uniform(.75, 1.3) * slide; at = T[j] + rng.uniform(-.006, .022)
+        else: g = (.10 + .008 * abs(iv)) * rng.uniform(.8, 1.25) * slide; at = T[j] + rng.uniform(.022, .045)      # vowel to vowel: heard, so a little later and softer
+        c += iv * 100 * (.5 - .5 * np.cos(np.pi * np.clip((t - at + g) / g, 0, 1) ** rng.uniform(.82, 1.2)))
+        if iv >= 2 and z > .5 and dur[j] > .5: c += rng.uniform(8, 30) * np.clip((t - at + .02) / .05, 0, 1) * np.exp(-np.clip(t - at, 0, None) / .07)      # a little past the note, then back
+    if rng.random() < .45 + .3 * z: c -= (rng.uniform(35, 75) + 60 * z * rng.random()) * (1 - np.clip((t - T[0] + .02) / rng.uniform(.06, .10), 0, 1)) ** 2       # a scoop into some lines, not all
     for j in range(n):
-        if dur[j] > 1.1:
-            dep = rng.uniform(7, 13) if straight else rng.uniform(18, 32)
-            c += np.clip((t - T[j] - .55 * dur[j]) / (.3 * dur[j]), 0, 1) * (t < T[j] + dur[j]) * dep * np.sin(2 * np.pi * rng.uniform(4.6, 5.8) * (t - T[j]) + rng.uniform(0, 6))
-    if rng.random() < .6 and dur[-1] > .8: c -= rng.uniform(60, 150) * np.clip((t - end + .2) / .2, 0, 1) ** 2
-    for sig, dep in ((35, 3.2), (260, 5.)): w = gaussian_filter1d(rng.normal(0, 1, nf), ms(sig)); c += dep * w / (w.std() + 1e-9)
+        u = np.clip((t - T[j]) / max(dur[j], .1), 0, 1); c += (1 - z) * rng.uniform(-4, 16) * (.5 - u) * np.clip((t - T[j]) / .05, 0, 1) * np.clip((T[j] + dur[j] - t) / .05, 0, 1)                    # speech leans down inside a syllable
+        if dur[j] > 1.0 and (z > .55 or not straight):
+            dep = (rng.uniform(19, 29) if straight else rng.uniform(22, 36)) * max(z, .5) * (1 if dur[j] > 1.4 else .55); w = gaussian_filter1d(rng.normal(0, 1, nf), 60); w /= w.std() + 1e-9
+            ph = 2 * np.pi * np.cumsum(rng.uniform(5.0, 5.7) * (1 + .045 * w)) * FP / 1000; c += np.clip((t - T[j] - max(.42, .42 * dur[j])) / (.35 * dur[j]), 0, 1) * np.clip((T[j] + dur[j] - .03 - t) / .12, 0, 1) * dep * (1 + .18 * np.roll(w, 37)) * np.sin(ph)
+    if rng.random() < .75 - .5 * z and dur[-1] > .5: c -= rng.uniform(60, 160) * (1 - .4 * z) * np.clip((t - end + .17) / .17, 0, 1) ** 1.8
+    for sig, dep in ((35, 3.2), (230, 8. - 3 * z)): w = gaussian_filter1d(rng.normal(0, 1, nf), ms(sig)); c += dep * w / (w.std() + 1e-9)
     hz = 440 * 2 ** ((c / 100 - 69) / 12)
     if formant != 1.0: q = np.arange(nb) / formant; i = np.minimum(q.astype(int), nb - 2); r = np.minimum(q - i, 1); lg = np.log(SP); SP = np.exp(lg[:, i] * (1 - r) + lg[:, i + 1] * r)
+    fq = np.arange(nb) * sr / 2 / (nb - 1); k1 = 1 + .085 * max(0., z - .3) / .7 * np.clip((1500 - fq) / 700, 0, 1) * np.clip((fq - 250) / 200, 0, 1)      # sung out: the first resonance rises, the mouth is wide open
+    q = np.arange(nb) / k1; i = np.minimum(q.astype(int), nb - 2); r = q - i; lg = np.log(SP); lg = lg[:, i] * (1 - r) + lg[:, i + 1] * r; pts = [0, 300, 700, 1500, 3000, 5000, 8000, 24000]
+    db = (1 - z) ** 1.3 * np.interp(fq, pts, [1.5, 1.2, 0, -1.5, -3.3, -4.2, -4.2, -4]) + z ** 1.3 * np.interp(fq, pts, [-1, -.5, .5, 2.2, 4.2, 2.4, 1, 0]); SP = np.exp(lg + np.where(VO[:, None], db[None] / 4.343, 0))
     y = pw.synthesize(np.ascontiguousarray(np.where(VO, hz, 0.)), np.ascontiguousarray(SP), np.ascontiguousarray(np.clip(AP, 0, 1)), sr, FP)
     return y, f0 * FP / 1000, [round((s + f0) * FP / 1000, 3) for s in starts]

@@ -54,9 +54,10 @@ bash scripts/setup/install_mac.sh      # installs the tools (Apple Silicon); re-
 | 5b | one written part played alone by the AI (optional): a new instrument, or a weak one done again | `scripts/band/perform_part.py` | `band/parts/<name>/performance.wav` |
 | 5c | a layered wall of guitars (optional): low and colour parts, left and right played separately, own amps, bigger every chorus | `scripts/band/guitar_wall.py` (+ `scripts/mix/guitar_amp.py`) | `stems/08b Wall Guitars.wav`, `reports/guitar_wall.json` |
 | 6 | band mix (rig `clarity` on by default; its air only on a dull take) | `scripts/mix/master_band.py` (+ `score_layers.py`) with `rig.json` | `mix/instrumental/` |
-| 7 | guide vocal | `scripts/vocal/guide.py` | `vocal/guide.wav` |
+| 7 | guide vocal: verses close, choruses open (`--manner`, or `manner` on a section) | `scripts/vocal/guide.py` | `vocal/guide.wav` |
 | 7b | range: is the melody where this person's voice lives? (before anything is sung) | `scripts/check/range.py` | `reports/range.json` |
 | 8 | AI vocal (`--solo`: sung alone, clearer words, nothing to separate) | `scripts/vocal/sing.py` | `vocal/lead.wav`, `vocal/pick.json` |
+| 8a | manner: do verse and chorus differ, are notes slid into? (after a verse and a chorus are sung) | `scripts/check/manner.py` | `reports/manner_*.json` |
 | 8a | height: where does the AI singer sound clean? (after a verse and a chorus are sung, before the rest) | `scripts/check/height.py` | `reports/height_*.json` |
 | 8b | comp (optional): the best take of every line | `scripts/vocal/comp.py` | `vocal/lead_comp.wav`, `vocal/comp.json` (edit by hand) |
 | 8c | slips: syllables and slides nobody wrote, words sung twice, growl, clicks | `scripts/check/slips.py` | `reports/slips_*.json` |

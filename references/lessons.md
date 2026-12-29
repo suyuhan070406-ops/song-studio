@@ -111,6 +111,9 @@ Things that cost hours, or the whole result, when making songs end to end with a
   - "too hoarse, not human, just humming" turned out to mean a melody far above the person's range, and a rasp layer added to
     make the voice "more human" (`scripts/check/range.py`, `references/vocals.md`);
   - "too hairy" (a fuzz guitar) turned out to mean too much gain and too many fizzy layers, not a wall that was too big;
+  - "the way it moves between notes is odd" turned out to mean that two notes in three started on the old pitch and bent into the new one,
+    a fault of the guide (`scripts/check/manner.py`);
+  - "verse and chorus are sung the same way" turned out to mean one guide manner for the whole song; captions and mix did not help;
   - "doesn't explode" turned out to mean the master flattening the arc.
   Write each one down in the log.
 - **A named singer is a style reference, not a voice.** "Like that singer" becomes delivery (close, breathy, strained),

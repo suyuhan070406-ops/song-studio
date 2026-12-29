@@ -77,6 +77,7 @@ arrange.py writes. A full working example is `templates/song.example.json`, a 50
 | `lines` | part name → written notes, for `lead` parts (riffs, solos, themes): `PITCH:beats` tokens, `r:beats` rests, optional leading `@offset` |
 | `harmony` | `true` = the harmony vocal sings in this section |
 | `cue` | 1–3 words for the lyric tag, e.g. `[Verse 1 - hushed]` |
+| `manner` | optional, 0–1: how the voice is sung here, 0 = close, almost talking, 1 = open, sung out (default by role: verse .08, pre-chorus .45, chorus .9, bridge .55, outro .1) |
 | `subsections` | optional list of `{"name", "bars", "energy", "play"}` splitting a long section (e.g. a coda in four stages); their `play` overrides the section's |
 
 ### Melody lines

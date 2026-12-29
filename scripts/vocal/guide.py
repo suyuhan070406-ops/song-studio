@@ -1,7 +1,7 @@
 """Sung guide vocal: every written syllable on its written pitch and beat, in a plain speaking voice made to sing.
 The guide teaches the AI singer (scripts/vocal/sing.py) the words, the notes and the timing.
 
-    python scripts/vocal/guide.py <work> [--by-word | --plain] [--slide 1.0] [--vibrato] [--seed 7] [--voice NAME]
+    python scripts/vocal/guide.py <work> [--by-word | --plain] [--manner auto] [--slide 1.0] [--vibrato] [--seed 7] [--voice NAME]
                                          [--formant 1.0] [--range T0,T1] [--out vocal/guide.wav]
 
 Reads  <work>/score/tracks.json (the lead_vocal track), score/lyrics.json (stress, line starts and ends),
@@ -66,6 +66,8 @@ STRAIGHT_SHARE = 0.20
 SCOOP_CENTS, SCOOP_MS = (40.0, 110.0), (50.0, 140.0)
 FALL_SHARE, FALL_CENTS, FALL_MS = 0.5, (40.0, 140.0), (90.0, 200.0)
 LINE_PUSH_MS, SYL_JITTER_MS, MAX_SHIFT_MS = 30.0, 12.0, 45.0
+# how open each kind of section is sung (0 = close, almost talking; 1 = sung out); a section's "manner" in song.json wins
+MANNER = {"verse": .08, "intro": .05, "pre-chorus": .45, "prechorus": .45, "chorus": .9, "hook": .9, "bridge": .55, "outro": .1, "coda": .1}
 BREATH_GAP, BREATH_DB = 0.6, -30.0
 # plain template (the --plain guide): one glide and one vibrato for every note
 PLAIN_GLIDE_S, PLAIN_VIB_DELAY, PLAIN_VIB_HZ, PLAIN_VIB_CENTS = 0.07, 0.28, 5.5, 22.0
@@ -137,6 +139,7 @@ def main():
     ap.add_argument("--by-word", action="store_true", help="the older way: every word sung by itself, its closing consonants stretched along")
     ap.add_argument("--vibrato", action="store_true", help="sung-through guide: a fuller vibrato late in long notes (default: almost straight)")
     ap.add_argument("--slide", type=float, default=1.0, help="sung-through guide: length of the slides between notes (0.7 crisp, 1.4 lazy)")
+    ap.add_argument("--manner", default="auto", help="sung-through guide: 0 = close, almost talking .. 1 = open, sung out. auto = by section role (verse close, chorus open)")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--voice", help="macOS voice name (default: song.json vocal.tts_voice, else the first en_US voice)")
     ap.add_argument("--formant", type=float, default=1.0, help="<1 lowers the formants (e.g. a female TTS voice for a male part)")
@@ -287,11 +290,17 @@ def main():
                            "cents_error": None if err is None else round(err, 1), "kinds": kinds})
 
     if through:
+        form = C.load_form(work); asked = {q["name"]: q["manner"] for q in spec.get("sections", []) if "manner" in q}; nth = Counter(); ways = []
+        for q in form.sections:                            # later choruses open a little more than the first
+            role = str(q.get("role") or q["name"]).lower(); key = next((k for k in MANNER if k in role), None); nth[key] += 1
+            ways.append((q["start_s"], q["name"], float(asked.get(q["name"], min(1., MANNER.get(key, .4) + (.05 * (nth[key] - 1) if key == "chorus" else 0))) if a.manner == "auto" else a.manner)))
+        manner_at = lambda t_: next((w for s_, _, w in reversed(ways) if t_ >= s_ - .3), .4)
+        print("manner:", ", ".join(f"{nm} {w:.2f}" for _, nm, w in ways))
         sung = [x for x in notes if "word" in x]; lines = []
         for x in sung: lines.append([x]) if x["first"] or not lines else lines[-1].append(x)
         for li, ln in enumerate(lines):
             nxt = lines[li + 1][0]["t"] if li + 1 < len(lines) else None
-            y, t0, starts = LG.sing_line(ln, cache, rng, SR, next_t=nxt, slide=a.slide, straight=not a.vibrato)
+            y, t0, starts = LG.sing_line(ln, cache, rng, SR, next_t=nxt, slide=a.slide, straight=not a.vibrato, open_=manner_at(ln[0]["t"]))
             k0 = max(0, int(t0 * SR)); y = y[max(0, -int(t0 * SR)):]; k1 = min(N, k0 + len(y)); out[k0:k1] += y[:k1 - k0]
             f0m, tm = pw.dio(y, SR, f0_floor=60, f0_ceil=1100, frame_period=FP); f0m = pw.stonemask(y, f0m, tm, SR); tm = tm + k0 / SR
             for j, x in enumerate(ln):

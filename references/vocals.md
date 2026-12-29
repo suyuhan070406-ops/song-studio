@@ -84,8 +84,11 @@ Every arrow loses a little. Keep the chain as short as the deliverable allows.
 - WORLD (pyworld) replaces the pitch with the written note.
 - **Each lyric line is sung through** (`scripts/vocal/legato.py`). The vowels of every word are found from the sound, only they are
   stretched, and each is held until just before the next consonant. Consonants keep a speaker's length. One pitch line runs
-  through the whole lyric line, with a slide of 0.13–0.25 s around every change of note, and the line gives up about a third of a
-  second at its end for a breath.
+  through the whole lyric line and the line gives up a little time at its end for a breath.
+- **Notes change inside the consonants, so every vowel starts on its own note.** One chosen word per open line slides on purpose.
+- **Every section has its manner** (`--manner`, or `"manner": 0..1` on a section in `song.json`): 0 = close, almost talking, 1 = open,
+  sung out. By default verses are close, choruses open, a bridge in between.
+
 - Measure it before using it: the guide should have 98–100% of its pitch within 50 cents of the notes.
 
 ### A voice that keeps breaking off
@@ -97,6 +100,39 @@ singer, seed and settings left 0–0.4 s, all of it real consonants, words heard
 after the beat instead of 90. So look at the level inside each line first, compare it with the guide's, and repair the guide.
 
 `--slide 0.7` is crisper, `1.4` lazier. `--by-word` is the older guide.
+
+### "The way it moves between the notes is odd"
+
+Look at where the change sits, not at how smooth it is. A guide that centres every change on the beat, over 0.13–0.25 s, lets each vowel begin
+half an interval away and bend into place. The singer copies that exactly. In one finished lead 68 % of the note changes were slid into that
+way (guide 80 %), even after a silent t or k, where a change should not be heard at all; the listener called it odd after having praised everything
+else. With the changes moved into the consonants the guide fell to 9 % and the sung takes to about 20 %.
+
+- A change of 1–2 semitones that takes 150 ms is a slide to the ear (threshold about 0.16 / T² semitones per second); 50–80 ms is not.
+- A person never does it twice alike: vary length and shape by about 25 %, scoop into some lines only, let some line ends fall.
+- Dips on repeated notes and little counter-movements in the guide come back three times as deep. Leave them out.
+- `scripts/check/manner.py` counts it (`slid %`): under about a third is fine.
+
+### "Verse and chorus are sung the same way"
+
+Volume, equaliser, reverb and doubles do not make a second manner; the singer has to sing differently. **With the singer following the guide
+closely (cover strength 1.0) the guide decides, not the caption**: captions that asked for a relaxed verse and a wide-open chorus over the
+same guide gave the same mouth size, the same slope of the spectrum and no vibrato in both. What a guide hands over almost one to one: the size of
+the mouth, the brightness of the voice, vibrato, note length and swell. What it does not hand over: breath noise.
+
+| | close (verse) | open (chorus) |
+|---|---|---|
+| spectrum | a little softer above 1 kHz | 2–4 dB more at 1.5–4 kHz |
+| first resonance | as spoken | about 8 % higher (the mouth opens) |
+| long notes | die away, no vibrato | start firmly, hold, bloom late, vibrato 20–30 cents after about 45 % of the note |
+| line ends | let go early, some fall | held, a quick breath |
+| timing | a little behind the beat, looser | on the beat |
+| weak syllables | clearly weaker | nearly level |
+
+Keep both inside the voice the person already likes: no smaller mouth in the chorus (it sounds squeezed), no added breath or rasp in the verse (it
+sounds hoarse). Then keep the difference through the edit: match the tone of a line only to its own section, give vibrato to the choruses only, put
+less room on the verse and more on the chorus. Do not try to open a chorus with filters afterwards: the noise comes up with it.
+`scripts/check/manner.py` compares the sections; run it on the first verse and the first chorus before the rest is sung.
 
 ### After comping an unconverted singer: what to check
 
