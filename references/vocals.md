@@ -134,6 +134,13 @@ sounds hoarse). Then keep the difference through the edit: match the tone of a l
 less room on the verse and more on the chorus. Do not try to open a chorus with filters afterwards: the noise comes up with it.
 `scripts/check/manner.py` compares the sections; run it on the first verse and the first chorus before the rest is sung.
 
+Which take for which manner: how much freedom the singer gets (`--noise`) does not suit every section alike. In one song the low, quiet verse
+and the bridge were clean at 0.1 and hoarse from 0.2 on, while the choruses and the other verse had every note right only at 0.2–0.25. Try both on
+one take each before singing many seeds.
+
+When a listener says "odd", draw the pitch curve over the written notes and look at it before trusting any score. The slid notes had passed
+every check on the median pitch of a note for several versions.
+
 ### After comping an unconverted singer: what to check
 
 - **Give each section's take only its own time.** Section takes start early and end late, so their windows overlap. Pasted one over the other, the
@@ -234,7 +241,8 @@ none of the scores had moved. After the repairs three fresh reviewers found two 
 | a word sung twice ("keep, keep"), the next one squeezed | the word score only asks whether the written words are there | the same words and notes from another chorus (here one exact copy, whole bars away, level matched line to line), or another take |
 | a crack down an octave at the start of a long word, 0.2 s | too short to move the note's median | as above |
 | a held last word that slides off to another note | on the pitch scores the note itself is right | fade it out before the slide |
-| a hump or dip of a semitone in the middle of a held word | the middle of the note is right | another take, or take the measured bend away with a moving pitch shift (formants kept) |
+| a hump or dip of a semitone in the middle of a held word | the middle of the note is right | another take, or take the measured bend away by varispeed, back in time at the end (a phase vocoder whose shift moves leaves small ticks) |
+| a syllable sung twice inside a word ("jack-et-et") | words and notes are all there | mute the second one and sing the first a little longer. The syllable from another take often makes a different word of it: transcribe after every such joint |
 | a word an octave up | a pitch tracker with a ceiling of 700 Hz reports the right note | another take: search up to 1100 Hz |
 | a click of one millisecond in a gap between two lines | nothing measures gaps | mute 10 ms |
 | a growl through one quiet line: the voice splits at half its pitch | the trembling measures look at 20–90 Hz and miss it | another take of the line |
