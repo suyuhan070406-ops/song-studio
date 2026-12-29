@@ -234,6 +234,8 @@ none of the scores had moved. After the repairs three fresh reviewers found two 
 | a word sung twice ("keep, keep"), the next one squeezed | the word score only asks whether the written words are there | the same words and notes from another chorus (here one exact copy, whole bars away, level matched line to line), or another take |
 | a crack down an octave at the start of a long word, 0.2 s | too short to move the note's median | as above |
 | a held last word that slides off to another note | on the pitch scores the note itself is right | fade it out before the slide |
+| a hump or dip of a semitone in the middle of a held word | the middle of the note is right | another take, or take the measured bend away with a moving pitch shift (formants kept) |
+| a word an octave up | a pitch tracker with a ceiling of 700 Hz reports the right note | another take: search up to 1100 Hz |
 | a click of one millisecond in a gap between two lines | nothing measures gaps | mute 10 ms |
 | a growl through one quiet line: the voice splits at half its pitch | the trembling measures look at 20–90 Hz and miss it | another take of the line |
 

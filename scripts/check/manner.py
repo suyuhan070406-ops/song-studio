@@ -28,18 +28,24 @@ import vocal_lib as V
 R = 16000
 
 
-def track(path, a, b):
-    """(t, midi, level dB, samples) of a voice between two song times; midi is nan where nothing is clearly sung"""
-    import pyworld as pw, soundfile as sf, soxr
-    i = sf.info(path); s0 = max(0, int(a * i.samplerate)); x, sr = sf.read(path, start=s0, frames=int((b - a) * i.samplerate), always_2d=True)
-    if len(x) < sr // 5: return None
-    m = np.ascontiguousarray(soxr.resample(x.mean(1), sr, R)); f, t = pw.harvest(m, R, f0_floor=65, f0_ceil=1000, frame_period=5.); f = pw.stonemask(m, f, t, R); per = np.zeros(len(f)); lv = np.full(len(f), -120.); g = np.arange(len(m))
+def sung(m):
+    """m: 16 kHz mono. (t, midi, level dB) every 5 ms; midi is nan where nothing is clearly sung (periodicity and level gates: consonants drop out)"""
+    import pyworld as pw
+    m = np.ascontiguousarray(m, dtype=np.float64); f, t = pw.harvest(m, R, f0_floor=65, f0_ceil=1100, frame_period=5.); f = pw.stonemask(m, f, t, R); per = np.zeros(len(f)); lv = np.full(len(f), -120.); g = np.arange(len(m))
     for k in range(len(f)):
         c = int(t[k] * R); q = m[max(0, c - 200):c + 200]; lv[k] = 10 * np.log10(np.mean(q ** 2) + 1e-12) if len(q) else -120
         if f[k] > 0:
             T = R / f[k]; w = int(max(160, 1.5 * T)); u = c - w // 2 - int(T / 2)
             if u > 0 and u + w + T + 2 < len(m): p, q = m[u:u + w], np.interp(np.arange(w) + u + T, g, m); per[k] = np.dot(p, q) / (np.linalg.norm(p) * np.linalg.norm(q) + 1e-9)
-    ref = np.percentile(lv, 88); ok = (f > 0) & (per > .8) & (lv > max(ref - 26, -70)); return t + s0 / i.samplerate, np.where(ok, 69 + 12 * np.log2(np.maximum(f, 1) / 440), np.nan), lv - ref, m
+    ref = np.percentile(lv, 88); ok = (f > 0) & (per > .8) & (lv > max(ref - 26, -70)); return t, np.where(ok, 69 + 12 * np.log2(np.maximum(f, 1) / 440), np.nan), lv - ref
+
+
+def track(path, a, b):
+    """sung() between two song times of a file, with the samples"""
+    import soundfile as sf, soxr
+    i = sf.info(path); s0 = max(0, int(a * i.samplerate)); x, sr = sf.read(path, start=s0, frames=int((b - a) * i.samplerate), always_2d=True)
+    if len(x) < sr // 5: return None
+    m = np.ascontiguousarray(soxr.resample(x.mean(1), sr, R)); t, md, lv = sung(m); return t + s0 / i.samplerate, md, lv, m
 
 
 def line(job):
