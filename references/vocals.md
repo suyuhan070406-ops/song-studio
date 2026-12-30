@@ -122,8 +122,8 @@ the mouth, the brightness of the voice, vibrato, note length and swell. What it 
 
 | | close (verse) | open (chorus) |
 |---|---|---|
-| spectrum | a little softer above 1 kHz | 2–4 dB more at 1.5–4 kHz |
-| first resonance | as spoken | about 8 % higher (the mouth opens) |
+| spectrum | a little softer above 1 kHz | full fundamental, open 1–2 kHz, air above 5 kHz; **not** much more at 2–4 kHz |
+| first resonance | as spoken | hardly higher (see "The chorus sounds squeezed") |
 | long notes | die away, no vibrato | start firmly, hold, bloom late, vibrato 20–30 cents after about 45 % of the note |
 | line ends | let go early, some fall | held, a quick breath |
 | timing | a little behind the beat, looser | on the beat |
@@ -131,8 +131,26 @@ the mouth, the brightness of the voice, vibrato, note length and swell. What it 
 
 Keep both inside the voice the person already likes: no smaller mouth in the chorus (it sounds squeezed), no added breath or rasp in the verse (it
 sounds hoarse). Then keep the difference through the edit: match the tone of a line only to its own section, give vibrato to the choruses only, put
-less room on the verse and more on the chorus. Do not try to open a chorus with filters afterwards: the noise comes up with it.
+less room on the verse and more on the chorus. Do not try to make a chorus out of a verse with filters afterwards: the noise comes up with it.
 `scripts/check/manner.py` compares the sections; run it on the first verse and the first chorus before the rest is sung.
+
+### "The chorus sounds squeezed" (pinched, throaty, "relax!")
+
+A chorus can be opened in two ways. Pushing (first resonance up 8 %, 2–4 dB more at 1.5–5 kHz, big swells) is bright and different from the verse, and
+listeners soon hear a squeezed throat. Loosening gives it size through a full fundamental. The measure that agreed with one listener over three versions was
+**the fundamental against the second partial, on the same words and notes** (`full` in `scripts/check/manner.py`): in both versions called squeezed
+it was lower on most chorus lines (three in four or more), by about 2 dB on average, than in the one that was not; `edge` (the strongest partial at 2–4 kHz
+against the fundamental) helps to find the worst notes. One listener, so take it as a direction, not a limit. Compare it only between takes of the same
+section, because notes and vowels move it more than the throat does.
+
+- `guide.py --relax` (0 pushed .. 1 loose, default 0.4) sets it in the guide; the singer follows almost one to one. Check one take before singing many.
+- Do not overshoot: at 1 the chorus is as dark as the verse, and "sung the same way" is back. Keep the difference in held notes, late vibrato, fullness and
+  room; give back 1–2 kHz and the air above 5 kHz with a gentle EQ (about 2 dB), and leave 2.5–4 kHz alone.
+- A loose voice gives up consonants as well: lift only the unvoiced parts by 2–3 dB, and test the words **in the full mix**, against the wall, with several
+  windows. A line that was fine alone can vanish there; another take of the line helps more than volume.
+- High "ee" vowels stay pinched longest. If one partial at 2–2.6 kHz carries the note, notch just that one.
+- Compare with every version the person has heard, not only the last one: a fix for "verse and chorus are the same" can bring the squeeze back.
+- A single line that is still tight can get 2–4 dB more fundamental with a filter that follows the pitch. That is a repair, not a replacement for singing it again.
 
 Which take for which manner: how much freedom the singer gets (`--noise`) does not suit every section alike. In one song the low, quiet verse
 and the bridge were clean at 0.1 and hoarse from 0.2 on, while the choruses and the other verse had every note right only at 0.2–0.25. Try both on

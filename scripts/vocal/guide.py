@@ -140,6 +140,7 @@ def main():
     ap.add_argument("--vibrato", action="store_true", help="sung-through guide: a fuller vibrato late in long notes (default: almost straight)")
     ap.add_argument("--slide", type=float, default=1.0, help="sung-through guide: length of the slides between notes (0.7 crisp, 1.4 lazy)")
     ap.add_argument("--manner", default="auto", help="sung-through guide: 0 = close, almost talking .. 1 = open, sung out. auto = by section role (verse close, chorus open)")
+    ap.add_argument("--relax", type=float, default=.4, help="open lines: 0 = pushed, edgy (easily sounds squeezed) .. 1 = loose and full")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--voice", help="macOS voice name (default: song.json vocal.tts_voice, else the first en_US voice)")
     ap.add_argument("--formant", type=float, default=1.0, help="<1 lowers the formants (e.g. a female TTS voice for a male part)")
@@ -300,7 +301,7 @@ def main():
         for x in sung: lines.append([x]) if x["first"] or not lines else lines[-1].append(x)
         for li, ln in enumerate(lines):
             nxt = lines[li + 1][0]["t"] if li + 1 < len(lines) else None
-            y, t0, starts = LG.sing_line(ln, cache, rng, SR, next_t=nxt, slide=a.slide, straight=not a.vibrato, open_=manner_at(ln[0]["t"]))
+            y, t0, starts = LG.sing_line(ln, cache, rng, SR, next_t=nxt, slide=a.slide, straight=not a.vibrato, open_=manner_at(ln[0]["t"]), relax=a.relax)
             k0 = max(0, int(t0 * SR)); y = y[max(0, -int(t0 * SR)):]; k1 = min(N, k0 + len(y)); out[k0:k1] += y[:k1 - k0]
             f0m, tm = pw.dio(y, SR, f0_floor=60, f0_ceil=1100, frame_period=FP); f0m = pw.stonemask(y, f0m, tm, SR); tm = tm + k0 / SR
             for j, x in enumerate(ln):

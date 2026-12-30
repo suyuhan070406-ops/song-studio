@@ -114,6 +114,9 @@ Things that cost hours, or the whole result, when making songs end to end with a
   - "the way it moves between notes is odd" turned out to mean that two notes in three started on the old pitch and bent into the new one,
     a fault of the guide (`scripts/check/manner.py`);
   - "verse and chorus are sung the same way" turned out to mean one guide manner for the whole song; captions and mix did not help;
+  - "squeezed where the band gets loud" turned out to mean a chorus opened by pushing: a weak fundamental and too much at 2–4 kHz, put there by our own guide
+    (`full` and `edge` in `scripts/check/manner.py`, `guide.py --relax`). The fix for one complaint can cause the next: compare with every earlier version,
+    not only the last one;
   - "doesn't explode" turned out to mean the master flattening the arc.
   Write each one down in the log.
 - **A named singer is a style reference, not a voice.** "Like that singer" becomes delivery (close, breathy, strained),
